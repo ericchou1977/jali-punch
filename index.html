@@ -96,7 +96,7 @@ const T = {
     submit: '送出申請', sent: (n) => `已送出,單號 ${n},等候主管核准。`,
     lvType: '假別', from: '開始日期', to: '結束日期', hours: '每天時數', reason: '原因',
     types: { 特休: '特休', 病假: '病假', 事假: '事假', 加班換休: '加班換休', 產假: '產假', 公假: '公假', 婚假: '婚假', 喪假: '喪假', 生理假: '生理假', 其他: '其他' },
-    att: '我的出勤', fixIn: '補上班卡', fixOut: '補下班卡', fixT: '補卡', fixTime: '實際時間', fixReason: '原因(必填)', fixReasonPh: '例如:忘記打卡、手機沒電', needReason: '請填寫原因', fixRange: '只能補最近 31 天內、今天以前的卡', fixDup: '這一天已經申請過同樣的補卡了', missIn: '缺上班卡', missOut: '缺下班卡', restDay: '休假日', holiday: '國定假日', fixTag: '補', noDays: '這個月還沒有出勤紀錄', notice: '公告', otTag: '加班', fixOther: '其他日期補卡', date: '日期', action: '補哪一個', fixHint: '忘了打卡?按下面紅色按鈕申請補卡,主管核准後就會算進出勤。',
+    att: '我的出勤', fixIn: '補上班卡', fixOut: '補下班卡', fixT: '補卡', fixTime: '實際時間', fixReason: '原因(必填)', fixReasonPh: '例如:忘記打卡、手機沒電', needReason: '請填寫原因', fixRange: '只能補最近 31 天內、今天以前的卡', fixDup: '這一天已經申請過同樣的補卡了', missIn: '缺上班卡', missOut: '缺下班卡', restDay: '休假', holiday: '國定假日', fixTag: '補', noDays: '這個月還沒有出勤紀錄', notice: '公告', otTag: '加班', fixOther: '其他日期補卡', date: '日期', action: '補哪一個', fixHint: '忘了打卡?按下面紅色按鈕申請補卡,主管核准後就會算進出勤。',
     states: { 待審核: '待審核', 初審通過: '初審通過,待核准', 核准: '核准', 退回: '退回', 取消: '已取消' },
     cancel: '取消申請', approve: '核准', reject: '退回', noteQ: '退回原因(可空白)', noPending: '目前沒有待審核的申請',
     noReq: '最近沒有申請紀錄', watchT: '加班動態(只能查看)', alRemain: '特休剩餘', alNote: (d) => `(計算至 ${d},已扣除申請中的特休)`, alShort: (r, n) => `特休剩餘 ${r} 天,這次申請需要 ${n} 天,不夠喔。`, dayU: '天', reviewer: '審核', h: '小時', error: '發生錯誤,請稍後再試:', reviewed: '已處理',
@@ -117,7 +117,7 @@ const T = {
     submit: 'Kirim', sent: (n) => `Terkirim, nomor ${n}. Menunggu persetujuan atasan.`,
     lvType: 'Jenis cuti', from: 'Tanggal mulai', to: 'Tanggal selesai', hours: 'Jam per hari', reason: 'Alasan',
     types: { 特休: 'Cuti tahunan', 病假: 'Sakit', 事假: 'Izin pribadi', 加班換休: 'Ganti lembur', 產假: 'Melahirkan', 公假: 'Dinas', 婚假: 'Menikah', 喪假: 'Duka', 生理假: 'Haid', 其他: 'Lainnya' },
-    att: 'Kehadiran', fixIn: 'Koreksi masuk', fixOut: 'Koreksi pulang', fixT: 'Koreksi absen', fixTime: 'Jam sebenarnya', fixReason: 'Alasan (wajib)', fixReasonPh: 'Contoh: lupa absen, HP mati', needReason: 'Alasan wajib diisi', fixRange: 'Hanya bisa koreksi 31 hari terakhir, sampai hari ini', fixDup: 'Koreksi untuk hari ini sudah diajukan', missIn: 'Tidak absen masuk', missOut: 'Tidak absen pulang', restDay: 'Hari libur', holiday: 'Libur nasional', fixTag: 'koreksi', noDays: 'Belum ada catatan bulan ini', notice: 'Pengumuman', otTag: 'Lembur', fixOther: 'Koreksi tanggal lain', date: 'Tanggal', action: 'Jenis', fixHint: 'Lupa absen? Tekan tombol merah untuk ajukan koreksi. Setelah disetujui atasan, akan dihitung.',
+    att: 'Kehadiran', fixIn: 'Koreksi masuk', fixOut: 'Koreksi pulang', fixT: 'Koreksi absen', fixTime: 'Jam sebenarnya', fixReason: 'Alasan (wajib)', fixReasonPh: 'Contoh: lupa absen, HP mati', needReason: 'Alasan wajib diisi', fixRange: 'Hanya bisa koreksi 31 hari terakhir, sampai hari ini', fixDup: 'Koreksi untuk hari ini sudah diajukan', missIn: 'Tidak absen masuk', missOut: 'Tidak absen pulang', restDay: 'Libur', holiday: 'Libur nasional', fixTag: 'koreksi', noDays: 'Belum ada catatan bulan ini', notice: 'Pengumuman', otTag: 'Lembur', fixOther: 'Koreksi tanggal lain', date: 'Tanggal', action: 'Jenis', fixHint: 'Lupa absen? Tekan tombol merah untuk ajukan koreksi. Setelah disetujui atasan, akan dihitung.',
     states: { 待審核: 'Menunggu', 初審通過: 'Lolos tahap 1, menunggu', 核准: 'Disetujui', 退回: 'Ditolak', 取消: 'Dibatalkan' },
     cancel: 'Batalkan', approve: 'Setujui', reject: 'Tolak', noteQ: 'Alasan ditolak (boleh kosong)', noPending: 'Tidak ada pengajuan',
     noReq: 'Belum ada pengajuan', watchT: 'Daftar lembur (lihat saja)', alRemain: 'Sisa cuti tahunan', alNote: (d) => `(per ${d}, sudah dikurangi pengajuan)`, alShort: (r, n) => `Sisa cuti tahunan ${r} hari, pengajuan ini butuh ${n} hari. Tidak cukup.`, dayU: 'hari', reviewer: 'Oleh', h: 'jam', error: 'Terjadi kesalahan, coba lagi: ', reviewed: 'Selesai',
@@ -138,7 +138,7 @@ const T = {
     submit: 'Gửi đơn', sent: (n) => `Đã gửi, số ${n}. Chờ quản lý duyệt.`,
     lvType: 'Loại nghỉ', from: 'Từ ngày', to: 'Đến ngày', hours: 'Số giờ mỗi ngày', reason: 'Lý do',
     types: { 特休: 'Phép năm', 病假: 'Nghỉ ốm', 事假: 'Việc riêng', 加班換休: 'Nghỉ bù tăng ca', 產假: 'Thai sản', 公假: 'Công vụ', 婚假: 'Kết hôn', 喪假: 'Tang', 生理假: 'Kinh nguyệt', 其他: 'Khác' },
-    att: 'Chuyên cần của tôi', fixIn: 'Bổ sung vào ca', fixOut: 'Bổ sung tan ca', fixT: 'Bổ sung chấm công', fixTime: 'Giờ thực tế', fixReason: 'Lý do (bắt buộc)', fixReasonPh: 'Ví dụ: quên chấm công, điện thoại hết pin', needReason: 'Hãy nhập lý do', fixRange: 'Chỉ bổ sung được trong 31 ngày gần nhất, đến hôm nay', fixDup: 'Ngày này đã xin bổ sung rồi', missIn: 'Thiếu vào ca', missOut: 'Thiếu tan ca', restDay: 'Ngày nghỉ', holiday: 'Ngày lễ', fixTag: 'bổ sung', noDays: 'Tháng này chưa có dữ liệu', notice: 'Thông báo', otTag: 'Tăng ca', fixOther: 'Bổ sung ngày khác', date: 'Ngày', action: 'Loại', fixHint: 'Quên chấm công? Nhấn nút đỏ để xin bổ sung. Quản lý duyệt xong sẽ được tính.',
+    att: 'Chuyên cần của tôi', fixIn: 'Bổ sung vào ca', fixOut: 'Bổ sung tan ca', fixT: 'Bổ sung chấm công', fixTime: 'Giờ thực tế', fixReason: 'Lý do (bắt buộc)', fixReasonPh: 'Ví dụ: quên chấm công, điện thoại hết pin', needReason: 'Hãy nhập lý do', fixRange: 'Chỉ bổ sung được trong 31 ngày gần nhất, đến hôm nay', fixDup: 'Ngày này đã xin bổ sung rồi', missIn: 'Thiếu vào ca', missOut: 'Thiếu tan ca', restDay: 'Nghỉ', holiday: 'Ngày lễ', fixTag: 'bổ sung', noDays: 'Tháng này chưa có dữ liệu', notice: 'Thông báo', otTag: 'Tăng ca', fixOther: 'Bổ sung ngày khác', date: 'Ngày', action: 'Loại', fixHint: 'Quên chấm công? Nhấn nút đỏ để xin bổ sung. Quản lý duyệt xong sẽ được tính.',
     states: { 待審核: 'Chờ duyệt', 初審通過: 'Đã duyệt bước 1, chờ duyệt', 核准: 'Đã duyệt', 退回: 'Từ chối', 取消: 'Đã hủy' },
     cancel: 'Hủy đơn', approve: 'Duyệt', reject: 'Từ chối', noteQ: 'Lý do từ chối (có thể bỏ trống)', noPending: 'Không có đơn chờ duyệt',
     noReq: 'Chưa có đơn nào', watchT: 'Danh sách tăng ca (chỉ xem)', alRemain: 'Phép năm còn lại', alNote: (d) => `(tính đến ${d}, đã trừ đơn đang xin)`, alShort: (r, n) => `Phép năm còn ${r} ngày, đơn này cần ${n} ngày. Không đủ.`, dayU: 'ngày', reviewer: 'Người duyệt', h: 'giờ', error: 'Có lỗi, hãy thử lại: ', reviewed: 'Đã xử lý',
@@ -387,12 +387,26 @@ function renderAtt() {
   if (!att) { $('#app').innerHTML = `<div class="card center">${L.loading}</div>`; if (!attLoading) loadAtt(); return; }
   if (!att.ok) { $('#app').innerHTML = `<div class="card"><div class="msg bad" style="display:block">${errText(att)}</div></div>`; return; }
   const tm = (raw, fx) => raw ? esc(raw) : fx ? `${esc(fx.time)}<span class="tag">${L.fixTag}${fx.state === '待審核' ? '·' + L.states['待審核'] : ''}</span>` : '';
-  const rows = att.days.map((d) => {
-    const inT = tm(d.in, d.fixIn), outT = tm(d.out, d.fixOut);
-    const extra = [d.holiday ? L.holiday : d.rest ? L.restDay : '', ...d.leave.map((x) => `${L.types[x.type] || x.type} ${x.hours}${L.h}${x.state !== '核准' ? '(' + (L.states[x.state] || x.state) + ')' : ''}`), ...d.ot.map((x) => `${L.otTag} ${x}`)].filter(Boolean).join(' · ');
+  // 補齊整個月每一天(後端沒列出的日子 = 沒有任何紀錄的休假日)
+  const have = {}; att.days.forEach((d) => (have[d.date] = d));
+  const [yy, mm] = att.month.split('/').map(Number), now = new Date();
+  const lastD = (yy === now.getFullYear() && mm === now.getMonth() + 1) ? now.getDate() : new Date(yy, mm, 0).getDate();
+  const all = [];
+  for (let i = lastD; i >= 1; i--) {
+    const ds = `${yy}/${pad(mm)}/${pad(i)}`;
+    all.push(have[ds] || { date: ds, wd: '日一二三四五六'[new Date(yy, mm - 1, i).getDay()], rest: true, in: '', out: '', leave: [], ot: [] });
+  }
+  const lvTxt = (x) => `${L.types[x.type] || x.type} ${x.hours}${L.h}${x.state !== '核准' ? '(' + (L.states[x.state] || x.state) + ')' : ''}`;
+  const rows = all.map((d) => {
+    const inT = tm(d.in, d.fixIn), outT = tm(d.out, d.fixOut), none = !inT && !outT;
+    let main;
+    if (none && d.leave.length) main = `<b>${esc(d.leave.map(lvTxt).join('、'))}</b>`;
+    else if (none && d.rest && !d.missIn) main = `<span class="small" style="font-size:14px">${L.restDay}</span>`;
+    else main = `${L.in} ${inT || (d.missIn ? `<span class="miss">${L.missIn}</span>` : '—')} / ${L.out} ${outT || (d.missOut ? `<span class="miss">${L.missOut}</span>` : '—')}`;
+    const extra = [!none && d.rest ? (d.holiday ? L.holiday : L.restDay) : '', ...(none ? [] : d.leave.map(lvTxt)), ...d.ot.map((x) => `${L.otTag} ${x}`)].filter(Boolean).join(' · ');
     const key = d.date;
     return `<div class="d"><div class="top"><b class="dt">${d.date.slice(5)} <span class="wd">(${wdName(d.wd)})</span></b>
-      <span class="tm">${L.in} ${inT || (d.missIn ? `<span class="miss">${L.missIn}</span>` : '—')} / ${L.out} ${outT || (d.missOut ? `<span class="miss">${L.missOut}</span>` : '—')}</span></div>
+      <span class="tm">${main}</span></div>
       ${extra ? `<div class="small">${esc(extra)}</div>` : ''}
       ${d.missIn ? `<button class="fixb" data-fix="${key}|in">${L.fixIn}</button>` : ''}${d.missOut ? `<button class="fixb" data-fix="${key}|out">${L.fixOut}</button>` : ''}
       ${fixOpen.startsWith(key + '|') ? fixForm(key, fixOpen.split('|')[1]) : ''}</div>`;
@@ -507,6 +521,7 @@ async function demoApi(action, d) {
     { date: '2026/12/11', wd: '五', in: '07:55', out: '', leave: [], ot: [], missOut: true },
     { date: '2026/12/10', wd: '四', in: '', out: '17:03', fixIn: { time: '08:00', state: '待審核' }, leave: [], ot: [] },
     { date: '2026/12/09', wd: '三', in: '', out: '', leave: [], ot: [], missIn: true, missOut: true },
+    { date: '2026/12/04', wd: '五', in: '', out: '', leave: [{ type: '病假', hours: 8, state: '核准' }], ot: [] },
     { date: '2026/12/08', wd: '二', in: '07:58', out: '12:00', leave: [{ type: '事假', hours: 4, state: '核准' }], ot: [] },
     { date: '2026/12/07', wd: '一', in: '07:50', out: '19:31', leave: [], ot: ['17:00~19:30'] } ] };
   if (action === 'requestFix') return { ok: true, no: 'MP2612-001', requests: demo.me.requests };
