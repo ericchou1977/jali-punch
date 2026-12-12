@@ -31,6 +31,8 @@ const DEFAULT_SETTINGS = [
   ['未核准加班是否計入(是/否)', '否'],
   ['下班時間', '17:00'],
   ['國定假日(yyyy/MM/dd,逗號分隔)', ''],
+  ['加班審核人(姓名,逗號分隔)', '莊素女'],
+  ['請假審核人(姓名,逗號分隔,可審核自己)', '周文國'],
 ];
 const LEAVE_TYPES = ['特休', '病假', '事假', '加班換休', '公假', '婚假', '喪假', '產假', '生理假', '其他'];
 
@@ -66,8 +68,12 @@ function setupSheets() {
 }
 
 function settings_() {
-  const rows = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET.SET).getDataRange().getValues();
-  const m = {}; rows.forEach((r) => (m[String(r[0]).replace(/[((].*$/, '').trim()] = r[1]));
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET.SET);
+  const rows = sh.getDataRange().getValues();
+  const keyOf = (v) => String(v).replace(/[((].*$/, '').trim();
+  const m = {}; rows.forEach((r) => (m[keyOf(r[0])] = r[1]));
+  DEFAULT_SETTINGS.forEach(([k, v]) => { if (!(keyOf(k) in m)) { sh.appendRow([k, v]); m[keyOf(k)] = v; } });  // 舊版設定表自動補上新項目
+  const names = (v) => String(v || '').split(/[,,、\s]+/).map((x) => x.trim()).filter(Boolean);
   return {
     lat: Number(m['工廠緯度']), lng: Number(m['工廠經度']),
     radius: Number(m['打卡範圍']) || 200,
@@ -76,6 +82,7 @@ function settings_() {
     dupMin: Number(m['重複打卡間隔']) || 1,
     countUnapprovedOT: String(m['未核准加班是否計入'] || '否').trim() === '是',
     endTime: normHM_(m['下班時間']) || '17:00',
+    otApprovers: names(m['加班審核人']), leaveApprovers: names(m['請假審核人']),
     holidays: new Set(String(m['國定假日'] || '').split(/[,,\s]+/).map(normDate_).filter(Boolean)),
   };
 }
@@ -151,11 +158,12 @@ function status_(uid) {
   const emp = me_(uid);
   if (!emp) return { ok: true, state: 'unbound' };
   const st = emp.state === '核准' ? 'approved' : emp.state === '停用' ? 'disabled' : 'pending';
-  const res = { ok: true, state: st, name: emp.name, id: emp.id, lang: langCode_(emp.lang), supervisor: emp.role === '主管' };
+  const cfg = settings_();
+  const res = { ok: true, state: st, name: emp.name, id: emp.id, lang: langCode_(emp.lang), supervisor: isReviewer_(emp, cfg) };
   if (st === 'approved') {
     res.today = todayPunches_(emp.id);
     res.requests = myRequests_(emp.id);
-    if (res.supervisor) res.pendingCount = pendingList_(uid).items.length;
+    if (res.supervisor) res.pendingCount = pendingList_(uid, cfg).items.length;
   }
   return res;
 }
@@ -223,7 +231,7 @@ function requestOT_(uid, req, cfg) {
   return withLock_(() => {
     const no = nextNo_(SHEET.OT, 'OT');
     sh_(SHEET.OT).appendRow([no, now_(), "'" + emp.id, emp.name, "'" + date, "'" + start, "'" + end, content, '待審核', '', '', '']);
-    notifySupervisors_(cfg, `【加班申請】${emp.name}\n${date} ${start}~${end}\n內容:${content}\n請到 LINE 打卡頁「主管審核」處理。`, emp.id);
+    notifyReviewers_(cfg, { kind: 'ot', empId: emp.id }, `【加班申請】${emp.name}\n${date} ${start}~${end}\n內容:${content}\n請到 LINE 打卡頁「主管審核」處理。`, emp.id);
     return { ok: true, no, requests: myRequests_(emp.id) };
   });
 }
@@ -238,7 +246,7 @@ function requestLeave_(uid, req, cfg) {
   return withLock_(() => {
     const no = nextNo_(SHEET.LV, 'LV');
     sh_(SHEET.LV).appendRow([no, now_(), "'" + emp.id, emp.name, type, "'" + from, "'" + to, hours, reason, '待審核', '', '', '']);
-    notifySupervisors_(cfg, `【請假申請】${emp.name}\n${type} ${from}${to !== from ? '~' + to : ''} 每日 ${hours} 小時\n原因:${reason || '-'}\n請到 LINE 打卡頁「主管審核」處理。`, emp.id);
+    notifyReviewers_(cfg, { kind: 'leave', empId: emp.id }, `【請假申請】${emp.name}\n${type} ${from}${to !== from ? '~' + to : ''} 每日 ${hours} 小時\n原因:${reason || '-'}\n請到 LINE 打卡頁「主管審核」處理。`, emp.id);
     return { ok: true, no, requests: myRequests_(emp.id) };
   });
 }
@@ -270,11 +278,24 @@ function myRequests_(id) {
     .map(({ row, ...r }) => r);
 }
 
-function pendingList_(uid) {
+// 誰可以審核:加班 = 加班審核人(不能審自己;加班審核人自己的加班由其他主管審),請假 = 請假審核人(可審自己)
+function isReviewer_(m, cfg) { return m.role === '主管' || cfg.otApprovers.includes(m.name) || cfg.leaveApprovers.includes(m.name); }
+function canReview_(m, r, cfg, emps) {
+  if (!m || m.state !== '核准') return false;
+  if (r.kind === 'leave') return cfg.leaveApprovers.length ? cfg.leaveApprovers.includes(m.name) : (m.role === '主管' && r.empId !== m.id);
+  if (r.empId === m.id) return false;
+  if (cfg.otApprovers.includes(m.name)) return true;
+  const requester = emps.find((e) => e.id === r.empId);
+  const requesterIsApprover = requester && cfg.otApprovers.includes(requester.name);
+  return m.role === '主管' && (requesterIsApprover || !cfg.otApprovers.length);
+}
+function pendingList_(uid, cfg) {
+  cfg = cfg || settings_();
   const m = me_(uid);
-  if (!m || m.state !== '核准' || m.role !== '主管') return { ok: false, code: 'not_supervisor', items: [] };
+  if (!m || m.state !== '核准' || !isReviewer_(m, cfg)) return { ok: false, code: 'not_supervisor', items: [] };
+  const emps = empRows_();
   const items = reqRows_(SHEET.OT).concat(reqRows_(SHEET.LV))
-    .filter((r) => r.state === '待審核' && r.empId !== m.id)  // 主管不能審核自己的申請
+    .filter((r) => r.state === '待審核' && canReview_(m, r, cfg, emps))
     .sort((a, b) => (a.applied > b.applied ? 1 : -1))
     .map(({ row, ...r }) => r);
   return { ok: true, items };
@@ -282,17 +303,17 @@ function pendingList_(uid) {
 
 function review_(uid, req, cfg) {
   const m = me_(uid);
-  if (!m || m.state !== '核准' || m.role !== '主管') return { ok: false, code: 'not_supervisor' };
+  if (!m || m.state !== '核准' || !isReviewer_(m, cfg)) return { ok: false, code: 'not_supervisor' };
   return withLock_(() => {
     const f = findReq_(req.no);
     if (!f) return { ok: false, code: 'not_found' };
-    if (f.empId === m.id) return { ok: false, code: 'self_review' };
+    if (!canReview_(m, f, cfg, empRows_())) return { ok: false, code: 'not_supervisor' };
     if (f.state !== '待審核') return { ok: false, code: 'already_reviewed' };
     const ok = !!req.approve, note = String(req.note || '').trim().slice(0, 200);
     f.sh.getRange(f.row, f.stateCol, 1, 4).setValues([[ok ? '核准' : '退回', m.name, now_(), note]]);
     const target = empRows_().find((r) => r.id === f.empId);
     if (target) pushTo_(cfg, target.uid, `您的${f.kind === 'ot' ? '加班' : '請假'}申請 ${f.no} 已${ok ? '核准' : '退回'}(${m.name})${note ? '\n備註:' + note : ''}`);
-    return { ok: true, items: pendingList_(uid).items };
+    return { ok: true, items: pendingList_(uid, cfg).items };
   });
 }
 
@@ -311,8 +332,9 @@ function nextNo_(name, prefix) {
 }
 
 /* ---------- LINE 推播(有填 Channel Access Token 才會發) ---------- */
-function notifySupervisors_(cfg, text, exceptId) {
-  empRows_().filter((r) => r.role === '主管' && r.state === '核准' && r.uid && r.id !== exceptId).forEach((r) => pushTo_(cfg, r.uid, text));
+function notifyReviewers_(cfg, r, text) {
+  const emps = empRows_();
+  emps.filter((m) => m.uid && canReview_(m, r, cfg, emps)).forEach((m) => pushTo_(cfg, m.uid, text));
 }
 function pushTo_(cfg, to, text) {
   if (!cfg.token || !to) return;
