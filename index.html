@@ -82,7 +82,7 @@ const T = {
     needContent: '請填寫加班內容', badTime: '結束時間要晚於開始時間', badInput: '資料不完整',
     submit: '送出申請', sent: (n) => `已送出,單號 ${n},等候主管核准。`,
     lvType: '假別', from: '開始日期', to: '結束日期', hours: '每天時數', reason: '原因',
-    types: { 特休: '特休', 病假: '病假', 事假: '事假', 公假: '公假', 婚假: '婚假', 喪假: '喪假', 生理假: '生理假', 其他: '其他' },
+    types: { 特休: '特休', 病假: '病假', 事假: '事假', 加班換休: '加班換休', 產假: '產假', 公假: '公假', 婚假: '婚假', 喪假: '喪假', 生理假: '生理假', 其他: '其他' },
     states: { 待審核: '待審核', 核准: '核准', 退回: '退回', 取消: '已取消' },
     cancel: '取消申請', approve: '核准', reject: '退回', noteQ: '退回原因(可空白)', noPending: '目前沒有待審核的申請',
     noReq: '最近沒有申請紀錄', reviewer: '審核', h: '小時', error: '發生錯誤,請稍後再試:', reviewed: '已處理',
@@ -101,7 +101,7 @@ const T = {
     needContent: 'Isi pekerjaan lembur wajib diisi', badTime: 'Jam selesai harus setelah jam mulai', badInput: 'Data belum lengkap',
     submit: 'Kirim', sent: (n) => `Terkirim, nomor ${n}. Menunggu persetujuan atasan.`,
     lvType: 'Jenis cuti', from: 'Tanggal mulai', to: 'Tanggal selesai', hours: 'Jam per hari', reason: 'Alasan',
-    types: { 特休: 'Cuti tahunan', 病假: 'Sakit', 事假: 'Izin pribadi', 公假: 'Dinas', 婚假: 'Menikah', 喪假: 'Duka', 生理假: 'Haid', 其他: 'Lainnya' },
+    types: { 特休: 'Cuti tahunan', 病假: 'Sakit', 事假: 'Izin pribadi', 加班換休: 'Ganti lembur', 產假: 'Melahirkan', 公假: 'Dinas', 婚假: 'Menikah', 喪假: 'Duka', 生理假: 'Haid', 其他: 'Lainnya' },
     states: { 待審核: 'Menunggu', 核准: 'Disetujui', 退回: 'Ditolak', 取消: 'Dibatalkan' },
     cancel: 'Batalkan', approve: 'Setujui', reject: 'Tolak', noteQ: 'Alasan ditolak (boleh kosong)', noPending: 'Tidak ada pengajuan',
     noReq: 'Belum ada pengajuan', reviewer: 'Oleh', h: 'jam', error: 'Terjadi kesalahan, coba lagi: ', reviewed: 'Selesai',
@@ -120,13 +120,13 @@ const T = {
     needContent: 'Hãy nhập nội dung tăng ca', badTime: 'Giờ kết thúc phải sau giờ bắt đầu', badInput: 'Thiếu thông tin',
     submit: 'Gửi đơn', sent: (n) => `Đã gửi, số ${n}. Chờ quản lý duyệt.`,
     lvType: 'Loại nghỉ', from: 'Từ ngày', to: 'Đến ngày', hours: 'Số giờ mỗi ngày', reason: 'Lý do',
-    types: { 特休: 'Phép năm', 病假: 'Nghỉ ốm', 事假: 'Việc riêng', 公假: 'Công vụ', 婚假: 'Kết hôn', 喪假: 'Tang', 生理假: 'Kinh nguyệt', 其他: 'Khác' },
+    types: { 特休: 'Phép năm', 病假: 'Nghỉ ốm', 事假: 'Việc riêng', 加班換休: 'Nghỉ bù tăng ca', 產假: 'Thai sản', 公假: 'Công vụ', 婚假: 'Kết hôn', 喪假: 'Tang', 生理假: 'Kinh nguyệt', 其他: 'Khác' },
     states: { 待審核: 'Chờ duyệt', 核准: 'Đã duyệt', 退回: 'Từ chối', 取消: 'Đã hủy' },
     cancel: 'Hủy đơn', approve: 'Duyệt', reject: 'Từ chối', noteQ: 'Lý do từ chối (có thể bỏ trống)', noPending: 'Không có đơn chờ duyệt',
     noReq: 'Chưa có đơn nào', reviewer: 'Người duyệt', h: 'giờ', error: 'Có lỗi, hãy thử lại: ', reviewed: 'Đã xử lý',
   },
 };
-const LEAVE_TYPES = ['特休', '病假', '事假', '公假', '婚假', '喪假', '生理假', '其他'];
+const LEAVE_TYPES = ['特休', '病假', '事假', '加班換休', '公假', '婚假', '喪假', '產假', '生理假', '其他'];
 
 const DEMO = new URLSearchParams(location.search).has('demo');
 let lang = localStorage.getItem('punch_lang') || '';
