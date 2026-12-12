@@ -63,7 +63,7 @@
 /* ===== 部署前要改的兩個設定 ===== */
 const LIFF_ID = '2013148281-QM52BPrH';                 // LINE Developers > LIFF 分頁的 LIFF ID
 const API_ID = 'AKfycbzpJWvYAYdof2ftQtRYOhbJy7VF1eADMmyP69zkTyehh8FA_Z44XjGmUv7On14OAKm26Q'; // Apps Script 部署作業 ID
-const API_URLS = [`https://script.google.com/macros/s/${API_ID}/exec`, `https://script.google.com/a/macros/beautifruits.com.tw/s/${API_ID}/exec`];
+const API_URL = `https://script.google.com/a/macros/beautifruits.com.tw/s/${API_ID}/exec`;
 /* ================================ */
 
 const T = {
@@ -136,17 +136,21 @@ const t = () => T[lang || 'zh'];
 const pad = (n) => String(n).padStart(2, '0');
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
-async function api(action, data = {}) {
+// 用 JSONP(<script> 載入)呼叫 Apps Script,手機 LINE 瀏覽器不會擋
+let jsonpN = 0;
+function api(action, data = {}) {
   if (DEMO) return demoApi(action, data);
-  const body = JSON.stringify({ action, idToken: liff.getIDToken(), ...data });
-  let lastErr;
-  for (const url of API_URLS) {  // 第一個網址連不上就試第二個
-    try {
-      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body, redirect: 'follow' });
-      return await res.json();
-    } catch (e) { lastErr = e; }
-  }
-  throw lastErr;
+  return new Promise((resolve, reject) => {
+    const cb = '__cb' + Date.now() + '_' + (jsonpN++);
+    const sc = document.createElement('script');
+    const done = () => { delete window[cb]; sc.remove(); clearTimeout(timer); };
+    const timer = setTimeout(() => { done(); reject(new Error('連線逾時')); }, 30000);
+    window[cb] = (res) => { done(); resolve(res); };
+    sc.onerror = () => { done(); reject(new Error('無法連線到伺服器')); };
+    const p = JSON.stringify({ action, idToken: liff.getIDToken(), ...data });
+    sc.src = `${API_URL}?cb=${cb}&p=${encodeURIComponent(p)}`;
+    document.body.appendChild(sc);
+  });
 }
 
 function setLang(l) {

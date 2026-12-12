@@ -82,9 +82,21 @@ function settings_() {
 
 /* ---------- 網頁 API(LIFF 頁面呼叫) ---------- */
 function doPost(e) {
+  return ContentService.createTextOutput(JSON.stringify(handle_(e.postData.contents))).setMimeType(ContentService.MimeType.JSON);
+}
+
+// 手機 LINE 瀏覽器用 JSONP(GET + callback)呼叫,避開跨網域限制
+function doGet(e) {
+  const p = e && e.parameter || {};
+  if (!p.p) return ContentService.createTextOutput('佳麗果物 LINE 打卡系統運作中');
+  const cb = /^[A-Za-z_$][\w$]{0,40}$/.test(p.cb || '') ? p.cb : 'callback';
+  return ContentService.createTextOutput(cb + '(' + JSON.stringify(handle_(p.p)) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT);
+}
+
+function handle_(text) {
   let out;
   try {
-    const req = JSON.parse(e.postData.contents);
+    const req = JSON.parse(text);
     const cfg = settings_();
     const uid = verifyIdToken_(req.idToken, cfg.channelId);
     const A = {
@@ -101,10 +113,8 @@ function doPost(e) {
   } catch (err) {
     out = { ok: false, code: 'error', message: String((err && err.message) || err) };
   }
-  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+  return out;
 }
-
-function doGet() { return ContentService.createTextOutput('佳麗果物 LINE 打卡系統運作中'); }
 
 // 向 LINE 驗證 ID token,取得使用者 ID(避免有人偽造身分)
 function verifyIdToken_(idToken, channelId) {
