@@ -15,7 +15,7 @@
   .langs button.on { background: #fff; color: var(--main); font-weight: bold; }
   nav { display: flex; background: #fff; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
   nav::-webkit-scrollbar { display: none; }
-  nav button { flex: 1; min-width: 70px; border: 0; background: none; padding: 11px 4px; font-size: 14px; color: #777; border-bottom: 3px solid transparent; white-space: nowrap; }
+  nav button { flex: 1 0 auto; border: 0; background: none; padding: 11px 10px; font-size: 14px; color: #777; border-bottom: 3px solid transparent; white-space: nowrap; }
   nav button.on { color: var(--main); border-bottom-color: var(--main); font-weight: bold; }
   nav .badge { background: var(--bad); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 11px; margin-left: 3px; }
   main { padding: 16px; max-width: 520px; margin: 0 auto; }
@@ -55,6 +55,10 @@
   .slip table { width: 100%; border-collapse: collapse; font-size: 14px; } .slip td { padding: 5px 0; border-bottom: 1px dashed var(--line); vertical-align: top; }
   .slip td.r { text-align: right; white-space: nowrap; } .slip tr.sum td { font-weight: bold; }
   .slip .netbox { margin: 14px 0; background: #fff3e6; border-radius: 10px; padding: 12px; text-align: center; font-size: 20px; font-weight: bold; color: #8a4b12; }
+  .att { font-size: 14px; } .att .d { border-bottom: 1px dashed var(--line); padding: 8px 0; } .att .d .top { display: flex; justify-content: space-between; }
+  .att .miss { color: var(--bad); font-weight: bold; } .att .tag { font-size: 11px; background: #fff1d6; color: #8a5a00; border-radius: 8px; padding: 0 5px; margin-left: 3px; }
+  .att .fixb { background: var(--bad); color: #fff; border: 0; border-radius: 8px; padding: 6px 10px; font-size: 13px; margin: 6px 6px 0 0; }
+  .notice { background: #fff3e6; border-left: 4px solid var(--main); } .notice div + div { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
   .slip .thanks { text-align: center; margin-top: 16px; color: var(--main); font-weight: bold; }
 </style>
 </head>
@@ -91,6 +95,7 @@ const T = {
     submit: '送出申請', sent: (n) => `已送出,單號 ${n},等候主管核准。`,
     lvType: '假別', from: '開始日期', to: '結束日期', hours: '每天時數', reason: '原因',
     types: { 特休: '特休', 病假: '病假', 事假: '事假', 加班換休: '加班換休', 產假: '產假', 公假: '公假', 婚假: '婚假', 喪假: '喪假', 生理假: '生理假', 其他: '其他' },
+    att: '我的出勤', fixIn: '補上班卡', fixOut: '補下班卡', fixT: '補卡', fixTime: '實際時間', fixReason: '原因(必填)', fixReasonPh: '例如:忘記打卡、手機沒電', needReason: '請填寫原因', fixRange: '只能補最近 31 天內、今天以前的卡', fixDup: '這一天已經申請過同樣的補卡了', missIn: '缺上班卡', missOut: '缺下班卡', restDay: '休假日', holiday: '國定假日', fixTag: '補', noDays: '這個月還沒有出勤紀錄', notice: '公告', otTag: '加班', fixOther: '其他日期補卡', date: '日期', action: '補哪一個', fixHint: '忘了打卡?按下面紅色按鈕申請補卡,主管核准後就會算進出勤。',
     states: { 待審核: '待審核', 初審通過: '初審通過,待核准', 核准: '核准', 退回: '退回', 取消: '已取消' },
     cancel: '取消申請', approve: '核准', reject: '退回', noteQ: '退回原因(可空白)', noPending: '目前沒有待審核的申請',
     noReq: '最近沒有申請紀錄', watchT: '加班動態(只能查看)', alRemain: '特休剩餘', alNote: (d) => `(計算至 ${d},已扣除申請中的特休)`, alShort: (r, n) => `特休剩餘 ${r} 天,這次申請需要 ${n} 天,不夠喔。`, dayU: '天', reviewer: '審核', h: '小時', error: '發生錯誤,請稍後再試:', reviewed: '已處理',
@@ -111,6 +116,7 @@ const T = {
     submit: 'Kirim', sent: (n) => `Terkirim, nomor ${n}. Menunggu persetujuan atasan.`,
     lvType: 'Jenis cuti', from: 'Tanggal mulai', to: 'Tanggal selesai', hours: 'Jam per hari', reason: 'Alasan',
     types: { 特休: 'Cuti tahunan', 病假: 'Sakit', 事假: 'Izin pribadi', 加班換休: 'Ganti lembur', 產假: 'Melahirkan', 公假: 'Dinas', 婚假: 'Menikah', 喪假: 'Duka', 生理假: 'Haid', 其他: 'Lainnya' },
+    att: 'Kehadiran', fixIn: 'Koreksi masuk', fixOut: 'Koreksi pulang', fixT: 'Koreksi absen', fixTime: 'Jam sebenarnya', fixReason: 'Alasan (wajib)', fixReasonPh: 'Contoh: lupa absen, HP mati', needReason: 'Alasan wajib diisi', fixRange: 'Hanya bisa koreksi 31 hari terakhir, sampai hari ini', fixDup: 'Koreksi untuk hari ini sudah diajukan', missIn: 'Tidak absen masuk', missOut: 'Tidak absen pulang', restDay: 'Hari libur', holiday: 'Libur nasional', fixTag: 'koreksi', noDays: 'Belum ada catatan bulan ini', notice: 'Pengumuman', otTag: 'Lembur', fixOther: 'Koreksi tanggal lain', date: 'Tanggal', action: 'Jenis', fixHint: 'Lupa absen? Tekan tombol merah untuk ajukan koreksi. Setelah disetujui atasan, akan dihitung.',
     states: { 待審核: 'Menunggu', 初審通過: 'Lolos tahap 1, menunggu', 核准: 'Disetujui', 退回: 'Ditolak', 取消: 'Dibatalkan' },
     cancel: 'Batalkan', approve: 'Setujui', reject: 'Tolak', noteQ: 'Alasan ditolak (boleh kosong)', noPending: 'Tidak ada pengajuan',
     noReq: 'Belum ada pengajuan', watchT: 'Daftar lembur (lihat saja)', alRemain: 'Sisa cuti tahunan', alNote: (d) => `(per ${d}, sudah dikurangi pengajuan)`, alShort: (r, n) => `Sisa cuti tahunan ${r} hari, pengajuan ini butuh ${n} hari. Tidak cukup.`, dayU: 'hari', reviewer: 'Oleh', h: 'jam', error: 'Terjadi kesalahan, coba lagi: ', reviewed: 'Selesai',
@@ -131,6 +137,7 @@ const T = {
     submit: 'Gửi đơn', sent: (n) => `Đã gửi, số ${n}. Chờ quản lý duyệt.`,
     lvType: 'Loại nghỉ', from: 'Từ ngày', to: 'Đến ngày', hours: 'Số giờ mỗi ngày', reason: 'Lý do',
     types: { 特休: 'Phép năm', 病假: 'Nghỉ ốm', 事假: 'Việc riêng', 加班換休: 'Nghỉ bù tăng ca', 產假: 'Thai sản', 公假: 'Công vụ', 婚假: 'Kết hôn', 喪假: 'Tang', 生理假: 'Kinh nguyệt', 其他: 'Khác' },
+    att: 'Chuyên cần của tôi', fixIn: 'Bổ sung vào ca', fixOut: 'Bổ sung tan ca', fixT: 'Bổ sung chấm công', fixTime: 'Giờ thực tế', fixReason: 'Lý do (bắt buộc)', fixReasonPh: 'Ví dụ: quên chấm công, điện thoại hết pin', needReason: 'Hãy nhập lý do', fixRange: 'Chỉ bổ sung được trong 31 ngày gần nhất, đến hôm nay', fixDup: 'Ngày này đã xin bổ sung rồi', missIn: 'Thiếu vào ca', missOut: 'Thiếu tan ca', restDay: 'Ngày nghỉ', holiday: 'Ngày lễ', fixTag: 'bổ sung', noDays: 'Tháng này chưa có dữ liệu', notice: 'Thông báo', otTag: 'Tăng ca', fixOther: 'Bổ sung ngày khác', date: 'Ngày', action: 'Loại', fixHint: 'Quên chấm công? Nhấn nút đỏ để xin bổ sung. Quản lý duyệt xong sẽ được tính.',
     states: { 待審核: 'Chờ duyệt', 初審通過: 'Đã duyệt bước 1, chờ duyệt', 核准: 'Đã duyệt', 退回: 'Từ chối', 取消: 'Đã hủy' },
     cancel: 'Hủy đơn', approve: 'Duyệt', reject: 'Từ chối', noteQ: 'Lý do từ chối (có thể bỏ trống)', noPending: 'Không có đơn chờ duyệt',
     noReq: 'Chưa có đơn nào', watchT: 'Danh sách tăng ca (chỉ xem)', alRemain: 'Phép năm còn lại', alNote: (d) => `(tính đến ${d}, đã trừ đơn đang xin)`, alShort: (r, n) => `Phép năm còn ${r} ngày, đơn này cần ${n} ngày. Không đủ.`, dayU: 'ngày', reviewer: 'Người duyệt', h: 'giờ', error: 'Có lỗi, hãy thử lại: ', reviewed: 'Đã xử lý',
@@ -183,16 +190,16 @@ function showMsg(text, kind) { flash = { text, kind }; const m = $('#msg'); if (
 function errText(r) {
   const L = t();
   return { not_found: L.notFound, already_bound: L.bound, pending: L.pending, disabled: L.disabled, no_gps: L.noGps,
-    need_content: L.needContent, bad_time: L.badTime, bad_input: L.badInput, al_short: r.code === 'al_short' ? L.alShort(r.remain, r.need) : '' }[r.code] || (L.error + (r.message || r.code));
+    need_content: L.needContent, bad_time: L.badTime, bad_input: L.badInput, al_short: r.code === 'al_short' ? L.alShort(r.remain, r.need) : '', need_reason: L.needReason, fix_range: L.fixRange, fix_dup: L.fixDup }[r.code] || (L.error + (r.message || r.code));
 }
 
 function renderNav() {
   const nav = $('#nav');
   if (!me || me.state !== 'approved') { nav.style.display = 'none'; return; }
-  const L = t(), tabs = ['punch', 'ot', 'leave', 'mine', 'salary'].concat(me.supervisor ? ['review'] : []);
+  const L = t(), tabs = ['punch', 'ot', 'leave', 'att', 'mine', 'salary'].concat(me.supervisor ? ['review'] : []);
   nav.style.display = 'flex';
   nav.innerHTML = tabs.map((k) => `<button data-k="${k}" class="${k === tab ? 'on' : ''}">${L[k]}${k === 'review' && me.pendingCount ? `<span class="badge">${me.pendingCount}</span>` : ''}</button>`).join('');
-  nav.querySelectorAll('button').forEach((b) => (b.onclick = () => { tab = b.dataset.k; flash = null; render(); if (tab === 'review') loadPending(); if (tab === 'mine' || tab === 'punch') refreshMe(); if (tab === 'salary') loadSlip(); }));
+  nav.querySelectorAll('button').forEach((b) => (b.onclick = () => { tab = b.dataset.k; flash = null; render(); if (tab === 'review') loadPending(); if (tab === 'mine' || tab === 'punch') refreshMe(); if (tab === 'salary') loadSlip(); if (tab === 'att') loadAtt(); }));
 }
 
 function render() {
@@ -218,13 +225,14 @@ function render() {
   else if (tab === 'mine') renderMine();
   else if (tab === 'review') renderReview();
   else if (tab === 'salary') renderSlip();
+  else if (tab === 'att') renderAtt();
   if (flash) showMsg(flash.text, flash.kind);
 }
 
 function renderPunch() {
   const L = t();
   const rec = (me.today || []).map((p) => `<div><span>${p.type === 'in' ? L.in : L.out}</span><b>${p.time}</b></div>`).join('') || `<div class="small">${L.none}</div>`;
-  $('#app').innerHTML = `<div class="card">
+  $('#app').innerHTML = `${noticeHtml()}<div class="card">
       <p class="hello">${L.hello} <b>${esc(me.name)}</b></p>
       <div class="clock" id="clock"></div><div class="date" id="date"></div>
       <div class="big"><button class="in" id="bIn">${L.clockIn}</button><button class="out" id="bOut">${L.clockOut}</button></div>
@@ -233,6 +241,10 @@ function renderPunch() {
   tick();
   $('#bIn').onclick = () => doPunch('in');
   $('#bOut').onclick = () => doPunch('out');
+}
+function noticeHtml() {
+  const L = t(), lg = lang || 'zh', list = (me && me.notices) || []; if (!list.length) return '';
+  return `<div class="card notice"><h3>📢 ${L.notice}</h3>${list.map((n) => `<div>${esc((lg === 'id' ? n.id : lg === 'vi' ? n.vi : n.zh) || n.zh).replace(/\n/g, '<br>')}${lg !== 'zh' && (lg === 'id' ? n.id : n.vi) ? `<div class="small" style="border:0;margin:4px 0 0;padding:0">${esc(n.zh).replace(/\n/g, '<br>')}</div>` : ''}</div>`).join('')}</div>`;
 }
 function alHtml() {
   const L = t(), a = me && me.al; if (!a) return '';
@@ -253,14 +265,14 @@ function getPos() {
     navigator.geolocation.getCurrentPosition(ok, no, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
   });
 }
-async function doPunch(type) {
+async function doPunch(type, src) {
   const L = t(); $('#bIn').disabled = $('#bOut').disabled = true;
   showMsg(L.locating, 'info');
   try {
     const pos = await getPos();
     showMsg(L.sending, 'info');
-    const r = await api('punch', { type, lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy });
-    if (r.ok) { me.today = r.today; renderPunch(); showMsg(r.dup ? L.dup : L.okPunch(r.time, type === 'in' ? L.in : L.out), 'ok'); }
+    const r = await api('punch', { type, src: src || '', lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy });
+    if (r.ok) { me.today = r.today; renderPunch(); showMsg(r.dup ? L.dup : L.okPunch(r.time, r.type === 'out' ? L.out : L.in), 'ok'); }
     else if (r.code === 'out_of_range') showMsg(L.outRange(r.dist, r.radius), 'bad');
     else showMsg(errText(r), 'bad');
   } catch (e) { showMsg(e && e.code !== undefined ? L.noGps : L.error + e.message, 'bad'); }
@@ -304,7 +316,7 @@ async function submit(action, data, btn, check) {
 
 function reqHtml(r, acts) {
   const L = t();
-  const head = r.kind === 'ot' ? `${L.ot} · ${r.date.slice(5)} ${r.start}~${r.end}` : `${L.types[r.leaveType] || r.leaveType} · ${r.from.slice(5)}${r.to !== r.from ? '~' + r.to.slice(5) : ''} · ${r.hours}${L.h}`;
+  const head = r.kind === 'fix' ? `${r.action === 'in' ? L.fixIn : L.fixOut} · ${r.date.slice(5)} ${r.time}` : r.kind === 'ot' ? `${L.ot} · ${r.date.slice(5)} ${r.start}~${r.end}` : `${L.types[r.leaveType] || r.leaveType} · ${r.from.slice(5)}${r.to !== r.from ? '~' + r.to.slice(5) : ''} · ${r.hours}${L.h}`;
   return `<div class="req"><div class="top"><span>${head}</span><span class="st st-${esc(r.state)}">${L.states[r.state] || esc(r.state)}</span></div>
     ${acts === 'review' || acts === 'watch' ? `<div><b>${esc(r.name)}</b> <span class="small">${esc(r.empId)}</span></div>` : ''}
     <div>${esc(r.kind === 'ot' ? r.content : r.reason)}</div>
@@ -327,7 +339,7 @@ function renderMine() {
 // 重新讀取自己的申請狀態與今日打卡(審核後狀態會變)
 async function refreshMe() {
   const r = await api('status').catch(() => null);
-  if (r && r.ok && r.state === 'approved') { me.requests = r.requests; me.today = r.today; me.al = r.al; if (tab === 'mine') renderMine(); }
+  if (r && r.ok && r.state === 'approved') { me.requests = r.requests; me.today = r.today; me.al = r.al; me.notices = r.notices; if (tab === 'mine') renderMine(); }
 }
 async function loadPending() {
   const r = await api('pending').catch(() => null);
@@ -360,6 +372,63 @@ function askNote(no) {
     yes.onclick = () => done(box.querySelector('.note').value);
     no2.onclick = () => { done(null); renderReview(); };
   });
+}
+
+/* ===== 我的出勤 + 補卡 ===== */
+let att = null, attLoading = false, fixOpen = '';
+async function loadAtt(month) {
+  attLoading = true; if (tab === 'att') renderAtt();
+  const r = await api('attendance', { month: month || (att && att.month) || '' }).catch((e) => ({ ok: false, message: e.message }));
+  attLoading = false; att = r; if (tab === 'att') renderAtt();
+}
+function renderAtt() {
+  const L = t();
+  if (!att) { $('#app').innerHTML = `<div class="card center">${L.loading}</div>`; if (!attLoading) loadAtt(); return; }
+  if (!att.ok) { $('#app').innerHTML = `<div class="card"><div class="msg bad" style="display:block">${errText(att)}</div></div>`; return; }
+  const tm = (raw, fx) => raw ? esc(raw) : fx ? `${esc(fx.time)}<span class="tag">${L.fixTag}${fx.state === '待審核' ? '·' + L.states['待審核'] : ''}</span>` : '';
+  const rows = att.days.map((d) => {
+    const inT = tm(d.in, d.fixIn), outT = tm(d.out, d.fixOut);
+    const extra = [d.holiday ? L.holiday : d.rest ? L.restDay : '', ...d.leave.map((x) => `${L.types[x.type] || x.type} ${x.hours}${L.h}${x.state !== '核准' ? '(' + (L.states[x.state] || x.state) + ')' : ''}`), ...d.ot.map((x) => `${L.otTag} ${x}`)].filter(Boolean).join(' · ');
+    const key = d.date;
+    return `<div class="d"><div class="top"><b>${d.date.slice(5)} (${wdName(d.wd)})</b>
+      <span>${L.in} ${inT || (d.missIn ? `<span class="miss">${L.missIn}</span>` : '—')} / ${L.out} ${outT || (d.missOut ? `<span class="miss">${L.missOut}</span>` : '—')}</span></div>
+      ${extra ? `<div class="small">${esc(extra)}</div>` : ''}
+      ${d.missIn ? `<button class="fixb" data-fix="${key}|in">${L.fixIn}</button>` : ''}${d.missOut ? `<button class="fixb" data-fix="${key}|out">${L.fixOut}</button>` : ''}
+      ${fixOpen.startsWith(key + '|') ? fixForm(key, fixOpen.split('|')[1]) : ''}</div>`;
+  }).join('');
+  const any = att.days.some((d) => d.missIn || d.missOut);
+  $('#app').innerHTML = `<div class="card att"><h3>${L.att}</h3>
+    <select id="attM">${att.months.map((m) => `<option ${m === att.month ? 'selected' : ''}>${m}</option>`).join('')}</select>
+    ${any ? `<div class="small" style="margin-top:8px">${L.fixHint}</div>` : ''}<div id="msg"></div>
+    ${rows || `<div class="small" style="margin-top:10px">${L.noDays}</div>`}</div>
+    <div class="card"><h3>${L.fixOther}</h3>${fixOpen === 'other' ? fixForm('', 'in', true) : `<button class="link" id="fixOther">${L.fixT}</button>`}</div>`;
+  $('#attM').onchange = (e) => { fixOpen = ''; loadAtt(e.target.value); };
+  document.querySelectorAll('[data-fix]').forEach((b) => (b.onclick = () => { fixOpen = b.dataset.fix; flash = null; renderAtt(); }));
+  const o = $('#fixOther'); if (o) o.onclick = () => { fixOpen = 'other'; renderAtt(); };
+  const btn = $('#fixBtn');
+  if (btn) btn.onclick = async () => {
+    const date = $('#fixDate').value, action = $('#fixAct').value, time = $('#fixTime').value, reason = $('#fixReason').value.trim();
+    if (!date || !time) return showMsg(L.badInput, 'bad');
+    if (!reason) return showMsg(L.needReason, 'bad');
+    btn.disabled = true; showMsg(L.sending, 'info');
+    const r = await api('requestFix', { date, act: action, time, reason }).catch((e) => ({ ok: false, message: e.message }));
+    if (r.ok) { me.requests = r.requests; fixOpen = ''; flash = { text: L.sent(r.no), kind: 'ok' }; loadAtt(); }
+    else { btn.disabled = false; showMsg(errText(r), 'bad'); }
+  };
+}
+function wdName(zhWd) {
+  const i = '日一二三四五六'.indexOf(zhWd), lg = lang || 'zh';
+  return i < 0 || lg === 'zh' ? zhWd : { id: ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'], vi: ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] }[lg][i];
+}
+function fixForm(date, action, free) {
+  const L = t(), d = date ? date.replace(/\//g, '-') : todayStr();
+  return `<div style="margin-top:6px">
+    ${free ? `<div class="two"><div><label>${L.date}</label><input type="date" id="fixDate" value="${d}" max="${todayStr()}"></div>
+      <div><label>${L.action}</label><select id="fixAct"><option value="in">${L.fixIn}</option><option value="out">${L.fixOut}</option></select></div></div>`
+      : `<input type="hidden" id="fixDate" value="${d}"><input type="hidden" id="fixAct" value="${action}">`}
+    <label>${L.fixTime}</label><input type="time" id="fixTime" value="${action === 'out' ? '17:00' : '08:00'}">
+    <label>${L.fixReason}</label><input id="fixReason" placeholder="${L.fixReasonPh}">
+    <button class="submit" id="fixBtn">${L.submit}</button></div>`;
 }
 
 /* ===== 薪資單 ===== */
@@ -410,6 +479,8 @@ async function start() {
     if (!lang) lang = me.lang || 'zh';
     setLang(lang);
     if (me.supervisor) loadPending();
+    // 感應打卡:NFC 貼紙/QR code 的網址帶 ?src=nfc,打開就自動打卡(今天還沒上班卡→上班,否則→下班),一樣要在工廠範圍內
+    if (me.state === 'approved' && new URLSearchParams(location.search).get('src') === 'nfc') doPunch('auto', 'nfc');
   } catch (e) {
     $('#app').innerHTML = `<div class="card"><div class="msg bad" style="display:block">${t().error}${esc(e.message)}</div></div>`;
   }
@@ -417,7 +488,7 @@ async function start() {
 
 /* ===== 預覽模式(網址加 ?demo=1,不連 LINE、不存資料) ===== */
 const demo = {
-  me: { ok: true, state: 'approved', name: '王小明', id: '0001', lang: 'zh', supervisor: true, al: { base: 7, asOf: '2026/11/30', used: 1.5, remain: 5.5 }, today: [{ type: 'in', time: '07:56' }], pendingCount: 2,
+  me: { ok: true, notices: [{ zh: '12/19(六)全廠加班出貨,請大家配合,謝謝!', id: 'Sabtu 19/12 seluruh pabrik lembur pengiriman. Terima kasih!', vi: 'Thứ Bảy 19/12 toàn xưởng tăng ca giao hàng. Cảm ơn!' }], state: 'approved', name: '王小明', id: '0001', lang: 'zh', supervisor: true, al: { base: 7, asOf: '2026/11/30', used: 1.5, remain: 5.5 }, today: [{ type: 'in', time: '07:56' }], pendingCount: 2,
     requests: [{ kind: 'leave', no: 'LV2612-001', applied: '2026/12/10 09:12:00', empId: '0001', name: '王小明', leaveType: '事假', from: '2026/12/18', to: '2026/12/18', hours: 4, reason: '家裡有事', state: '核准', reviewer: '周文國', note: '' }] },
   pending: [
     { kind: 'ot', no: 'OT2612-003', applied: '2026/12/12 15:20:00', empId: '0007', name: 'SITI', date: '2026/12/12', start: '17:00', end: '19:00', content: '趕出貨,包裝 300 箱', state: '待審核' },
@@ -429,7 +500,15 @@ async function demoApi(action, d) {
   await new Promise((r) => setTimeout(r, 300));
   const now = new Date(), hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
   if (action === 'status') return demo.me;
-  if (action === 'punch') { demo.me.today.push({ type: d.type, time: hm }); return { ok: true, type: d.type, time: hm, dist: 35, today: demo.me.today }; }
+  if (action === 'punch') { const ty = d.type === 'auto' ? (demo.me.today.some((x) => x.type === 'in') ? 'out' : 'in') : d.type; demo.me.today.push({ type: ty, time: hm }); return { ok: true, type: ty, time: hm, dist: 35, today: demo.me.today }; }
+  if (action === 'attendance') return { ok: true, month: '2026/12', months: ['2026/12', '2026/11', '2026/10'], days: [
+    { date: '2026/12/12', wd: '六', rest: true, in: '08:02', out: '', leave: [], ot: ['08:00~12:00'], missOut: false },
+    { date: '2026/12/11', wd: '五', in: '07:55', out: '', leave: [], ot: [], missOut: true },
+    { date: '2026/12/10', wd: '四', in: '', out: '17:03', fixIn: { time: '08:00', state: '待審核' }, leave: [], ot: [] },
+    { date: '2026/12/09', wd: '三', in: '', out: '', leave: [], ot: [], missIn: true, missOut: true },
+    { date: '2026/12/08', wd: '二', in: '07:58', out: '12:00', leave: [{ type: '事假', hours: 4, state: '核准' }], ot: [] },
+    { date: '2026/12/07', wd: '一', in: '07:50', out: '19:31', leave: [], ot: ['17:00~19:30'] } ] };
+  if (action === 'requestFix') return { ok: true, no: 'MP2612-001', requests: demo.me.requests };
   if (action === 'slips') return { ok: true, months: ['2026-12', '2026-11'], month: d.month || '2026-12', name: '王小明', empId: '0001', dept: '包裝部', lines: [
     { sec: 'earn', zh: '本薪', id: 'Gaji pokok', vi: 'Lương cơ bản', v: 29500, unit: 'money' }, { sec: 'earn', zh: '加班費', id: 'Uang lembur', vi: 'Tiền tăng ca', v: 6123, unit: 'money' },
     { sec: 'ded', zh: '勞保費', id: 'Asuransi tenaga kerja', vi: 'Bảo hiểm lao động', v: 679, unit: 'money' }, { sec: 'ded', zh: '健保費', id: 'Asuransi kesehatan', vi: 'Bảo hiểm y tế', v: 458, unit: 'money' },

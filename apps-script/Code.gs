@@ -13,13 +13,15 @@
  */
 
 const TZ = 'Asia/Taipei';
-const SHEET = { SET: '設定', EMP: '員工', LOG: '打卡紀錄', OT: '加班申請', LV: '請假申請', SLIP: '薪資單', PUB: '薪資單發布' };
+const SHEET = { SET: '設定', EMP: '員工', LOG: '打卡紀錄', OT: '加班申請', LV: '請假申請', FIX: '補卡申請', ANN: '公告', SLIP: '薪資單', PUB: '薪資單發布' };
 const SLIP_HEAD = ['月份', '編號', '姓名', '區塊', '順序', '項目_中', '項目_印尼', '項目_越南', '數值', '單位'];
 const HEAD = {
   EMP: ['編號', '姓名', '部門', '語言', '角色', '固定休假日', 'LINE綁定ID', '狀態', '申請時間', '特休剩餘(天)', '特休計算至'],
-  LOG: ['時間', '員工編號', '員工姓名', '動作', '緯度', '經度', '距離(公尺)', '定位誤差(公尺)', '結果'],
+  LOG: ['時間', '員工編號', '員工姓名', '動作', '緯度', '經度', '距離(公尺)', '定位誤差(公尺)', '結果', '方式'],
   OT: ['單號', '申請時間', '員工編號', '員工姓名', '加班日期', '開始', '結束', '加班內容', '狀態', '審核人', '審核時間', '審核備註'],
   LV: ['單號', '申請時間', '員工編號', '員工姓名', '假別', '開始日期', '結束日期', '每日時數', '原因', '狀態', '審核人', '審核時間', '審核備註'],
+  FIX: ['單號', '申請時間', '員工編號', '員工姓名', '日期', '動作', '時間', '原因', '狀態', '審核人', '審核時間', '審核備註'],
+  ANN: ['開始日期', '結束日期', '公告內容(中文)', '印尼文(空白=自動翻譯)', '越南文(空白=自動翻譯)'],
 };
 const E = { id: 0, name: 1, dept: 2, lang: 3, role: 4, rest: 5, uid: 6, state: 7, applied: 8, al: 9, alAsOf: 10 };
 const DEFAULT_SETTINGS = [
@@ -36,6 +38,12 @@ const DEFAULT_SETTINGS = [
   ['請假初審人(姓名,逗號分隔;空白=不用初審)', '莊素女'],
   ['請假審核人(姓名,逗號分隔,可審核自己)', '周文國'],
   ['加班檢視人(只能看、不能審,姓名逗號分隔)', '周文國'],
+  ['補卡審核人(姓名,逗號分隔)', '莊素女'],
+  ['忘打卡提醒開始日(yyyy/MM/dd)', '2027/01/01'],
+  ['上班未打卡提醒時間(空白=不提醒)', '08:15'],
+  ['下班未打卡提醒時間(空白=不提醒)', '21:00'],
+  ['每日缺卡清單時間(空白=不發)', '09:00'],
+  ['缺卡清單通知(姓名,逗號分隔)', '莊素女'],
 ];
 const LEAVE_TYPES = ['特休', '病假', '事假', '加班換休', '公假', '婚假', '喪假', '產假', '生理假', '其他'];
 
@@ -47,6 +55,9 @@ function onOpen() {
     .addSeparator()
     .addItem('上傳並發布薪資單', 'uploadSlipDialog')
     .addItem('取消發布某月薪資單', 'unpublishSlipDialog')
+    .addSeparator()
+    .addItem('開啟忘打卡提醒', 'installReminders')
+    .addItem('關閉忘打卡提醒', 'removeReminders')
     .addToUi();
 }
 
@@ -66,6 +77,7 @@ function setupSheets() {
     sh.getRange('H2:H500').setDataValidation(list(['待核准', '核准', '停用']));
   });
   make(SHEET.LOG, HEAD.LOG);
+  sh_(SHEET.FIX); sh_(SHEET.ANN);
   make(SHEET.OT, HEAD.OT, (sh) => sh.getRange('I2:I2000').setDataValidation(list(['待審核', '核准', '退回', '取消'])));
   make(SHEET.LV, HEAD.LV, (sh) => sh.getRange('J2:J2000').setDataValidation(list(['待審核', '初審通過', '核准', '退回', '取消'])));
   const def = ss.getSheetByName('工作表1') || ss.getSheetByName('Sheet1');
@@ -89,6 +101,8 @@ function settings_() {
     countUnapprovedOT: String(m['未核准加班是否計入'] || '否').trim() === '是',
     endTime: normHM_(m['下班時間']) || '17:00',
     otApprovers: names(m['加班審核人']), leaveApprovers: names(m['請假審核人']), leaveFirst: names(m['請假初審人']), otViewers: names(m['加班檢視人']),
+    fixApprovers: names(m['補卡審核人']), remindFrom: normDate_(m['忘打卡提醒開始日']) || '2027/01/01',
+    remindIn: normHM_(m['上班未打卡提醒時間']), remindOut: normHM_(m['下班未打卡提醒時間']), digestAt: normHM_(m['每日缺卡清單時間']), digestTo: names(m['缺卡清單通知']),
     holidays: new Set(String(m['國定假日'] || '').split(/[,,\s]+/).map(normDate_).filter(Boolean)),
   };
 }
@@ -122,6 +136,8 @@ function handle_(text) {
       pending: () => pendingList_(uid),
       review: () => review_(uid, req, cfg),
       slips: () => mySlips_(uid, req),
+      requestFix: () => requestFix_(uid, req, cfg),
+      attendance: () => attendance_(uid, req, cfg),
     };
     out = A[req.action] ? A[req.action]() : { ok: false, code: 'bad_action' };
   } catch (err) {
@@ -143,7 +159,18 @@ function verifyIdToken_(idToken, channelId) {
 }
 
 /* ---------- 員工 ---------- */
-function sh_(name) { return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name); }
+function sh_(name) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(name);
+  const head = name === SHEET.FIX ? HEAD.FIX : name === SHEET.ANN ? HEAD.ANN : null;
+  if (!sh && head) {  // 新功能的工作表:第一次用到時自動建立
+    sh = ss.insertSheet(name); sh.appendRow(head); sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, head.length).setFontWeight('bold').setBackground('#fde9d9');
+    if (name === SHEET.FIX) sh.getRange('I2:I2000').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['待審核', '核准', '退回', '取消']).build());
+    if (name === SHEET.ANN) { sh.getRange('A:B').setNumberFormat('@'); sh.setColumnWidths(3, 3, 320); }
+  }
+  return sh;
+}
 function empRows_() {
   const sh = sh_(SHEET.EMP);
   if (String(sh.getRange(1, E.al + 1).getValue()) === '') sh.getRange(1, E.al + 1, 1, 2).setValues([['特休剩餘(天)', '特休計算至']]).setFontWeight('bold').setBackground('#fde9d9');  // 舊表補欄位
@@ -192,6 +219,7 @@ function status_(uid) {
     res.requests = myRequests_(emp.id);
     if (res.supervisor) res.pendingCount = pendingList_(uid, cfg).items.length;
     res.al = alInfo_(emp, cfg);
+    res.notices = notices_();
   }
   return res;
 }
@@ -212,6 +240,7 @@ function register_(uid, req) {
 /* ---------- 打卡 ---------- */
 function punch_(uid, req, cfg) {
   const { emp, err } = approved_(uid); if (err) return err;
+  if (req.type === 'auto') req.type = todayPunches_(emp.id).some((p) => p.type === 'in') ? 'out' : 'in';  // 感應打卡:今天還沒上班卡就打上班,否則打下班
   const type = req.type === 'out' ? '下班' : '上班';
   const lat = Number(req.lat), lng = Number(req.lng), acc = Math.round(Number(req.accuracy) || 0);
   if (!isFinite(lat) || !isFinite(lng) || (!lat && !lng)) return { ok: false, code: 'no_gps' };
@@ -220,11 +249,12 @@ function punch_(uid, req, cfg) {
   const inRange = dist <= cfg.radius;
   return withLock_(() => {
     const log = sh_(SHEET.LOG), t = now_();
+    if (req.src === 'nfc' && String(log.getRange(1, 10).getValue()) === '') log.getRange(1, 10).setValue('方式').setFontWeight('bold');
     if (inRange) {  // 防止連按:同一人同動作在間隔內只記一次
       const last = lastPunch_(log, emp.id, type);
       if (last && new Date() - last < cfg.dupMin * 60000) return { ok: true, dup: true, type: req.type, time: t.slice(11, 16), dist, today: todayPunches_(emp.id) };
     }
-    log.appendRow([t, "'" + emp.id, emp.name, type, lat, lng, dist, acc, inRange ? '成功' : '超出範圍']);
+    log.appendRow([t, "'" + emp.id, emp.name, type, lat, lng, dist, acc, inRange ? '成功' : '超出範圍', req.src === 'nfc' ? '感應' : '']);
     if (!inRange) return { ok: false, code: 'out_of_range', dist, radius: cfg.radius };
     return { ok: true, type: req.type, time: t.slice(11, 16), dist, today: todayPunches_(emp.id) };
   });
@@ -300,12 +330,14 @@ function reqRows_(name) {
   const isOT = name === SHEET.OT, sh = sh_(name);
   return sh.getDataRange().getValues().slice(1).map((r, i) => isOT
     ? { kind: 'ot', row: i + 2, no: r[0], applied: fmtTime_(r[1]), empId: String(r[2]), name: r[3], date: normDate_(r[4]), start: normHM_(r[5]), end: normHM_(r[6]), content: r[7], state: r[8], reviewer: r[9], note: r[11] }
+    : name === SHEET.FIX
+    ? { kind: 'fix', row: i + 2, no: r[0], applied: fmtTime_(r[1]), empId: String(r[2]), name: r[3], date: normDate_(r[4]), action: r[5] === '下班' ? 'out' : 'in', time: normHM_(r[6]), reason: r[7], state: r[8], reviewer: r[9], note: r[11] }
     : { kind: 'leave', row: i + 2, no: r[0], applied: fmtTime_(r[1]), empId: String(r[2]), name: r[3], leaveType: r[4], from: normDate_(r[5]), to: normDate_(r[6]), hours: Number(r[7]), reason: r[8], state: r[9], reviewer: r[10], note: r[12] });
 }
 
 function myRequests_(id) {
   const cut = Utilities.formatDate(new Date(Date.now() - 45 * 86400000), TZ, 'yyyy/MM/dd');
-  return reqRows_(SHEET.OT).concat(reqRows_(SHEET.LV))
+  return reqRows_(SHEET.OT).concat(reqRows_(SHEET.LV), reqRows_(SHEET.FIX))
     .filter((r) => r.empId === id && r.applied.slice(0, 10) >= cut)
     .sort((a, b) => (b.applied > a.applied ? 1 : -1)).slice(0, 20)
     .map(({ row, ...r }) => r);
@@ -314,7 +346,7 @@ function myRequests_(id) {
 // 誰可以審核:加班 = 加班審核人(不能審自己;加班審核人自己的加班由其他主管審),請假 = 請假審核人(可審自己)
 // 請假兩關:請假初審人先同意(狀態變「初審通過」),再由請假審核人核准。
 // 請假審核人自己的請假、初審人自己的請假,都直接給請假審核人審。
-function isReviewer_(m, cfg) { return m.role === '主管' || cfg.otApprovers.includes(m.name) || cfg.leaveApprovers.includes(m.name) || cfg.leaveFirst.includes(m.name) || cfg.otViewers.includes(m.name); }
+function isReviewer_(m, cfg) { return m.role === '主管' || cfg.fixApprovers.includes(m.name) || cfg.otApprovers.includes(m.name) || cfg.leaveApprovers.includes(m.name) || cfg.leaveFirst.includes(m.name) || cfg.otViewers.includes(m.name); }
 function leaveStage_(r, cfg, emps) {
   if (r.state === '初審通過') return 2;
   const requester = emps.find((e) => e.id === r.empId);
@@ -328,6 +360,11 @@ function canReview_(m, r, cfg, emps) {
     if (leaveStage_(r, cfg, emps) === 1) return cfg.leaveFirst.includes(m.name) && r.empId !== m.id;
     return cfg.leaveApprovers.length ? cfg.leaveApprovers.includes(m.name) : (m.role === '主管' && r.empId !== m.id);
   }
+  if (r.kind === 'fix') {  // 補卡:補卡審核人審;補卡審核人或請假審核人自己的補卡,由請假審核人審
+    const q = emps.find((e) => e.id === r.empId), qn = q ? q.name : '';
+    if (cfg.fixApprovers.length && !cfg.fixApprovers.includes(qn) && !cfg.leaveApprovers.includes(qn)) return cfg.fixApprovers.includes(m.name) && r.empId !== m.id;
+    return cfg.leaveApprovers.includes(m.name);
+  }
   if (r.empId === m.id) return false;
   if (cfg.otApprovers.includes(m.name)) return true;
   const requester = emps.find((e) => e.id === r.empId);
@@ -339,7 +376,7 @@ function pendingList_(uid, cfg) {
   const m = me_(uid);
   if (!m || m.state !== '核准' || !isReviewer_(m, cfg)) return { ok: false, code: 'not_supervisor', items: [] };
   const emps = empRows_();
-  const items = reqRows_(SHEET.OT).concat(reqRows_(SHEET.LV))
+  const items = reqRows_(SHEET.OT).concat(reqRows_(SHEET.LV), reqRows_(SHEET.FIX))
     .filter((r) => (r.state === '待審核' || r.state === '初審通過') && canReview_(m, r, cfg, emps))
     .sort((a, b) => (a.applied > b.applied ? 1 : -1))
     .map(({ row, ...r }) => ({ ...r, canAct: true }));
@@ -375,7 +412,7 @@ function review_(uid, req, cfg) {
     }
     const who = f.state === '初審通過' && f.reviewer ? f.reviewer + '→' + m.name : m.name;
     f.sh.getRange(f.row, f.stateCol, 1, 4).setValues([[ok ? '核准' : '退回', who, now_(), note]]);
-    if (target) pushTo_(cfg, target.uid, `您的${f.kind === 'ot' ? '加班' : '請假'}申請 ${f.no} 已${ok ? '核准' : '退回'}(${m.name})${note ? '\n備註:' + note : ''}`);
+    if (target) pushTo_(cfg, target.uid, `您的${{ ot: '加班', leave: '請假', fix: '補卡' }[f.kind]}申請 ${f.no} 已${ok ? '核准' : '退回'}(${m.name})${note ? '\n備註:' + note : ''}`);
     const pl = pendingList_(uid, cfg);
     return { ok: true, items: pl.items, watch: pl.watch };
   });
@@ -383,10 +420,10 @@ function review_(uid, req, cfg) {
 
 function findReq_(no) {
   no = String(no || '');
-  const name = no.startsWith('OT') ? SHEET.OT : no.startsWith('LV') ? SHEET.LV : null;
+  const name = no.startsWith('OT') ? SHEET.OT : no.startsWith('LV') ? SHEET.LV : no.startsWith('MP') ? SHEET.FIX : null;
   if (!name) return null;
   const r = reqRows_(name).find((x) => x.no === no); if (!r) return null;
-  return { ...r, sh: sh_(name), stateCol: name === SHEET.OT ? 9 : 10 };
+  return { ...r, sh: sh_(name), stateCol: name === SHEET.LV ? 10 : 9 };
 }
 
 function nextNo_(name, prefix) {
@@ -453,7 +490,7 @@ function exportMonthDialog() {
   if (!/^\d{4}-\d{2}$/.test(ym)) return ui.alert('月份格式要像 2026-12');
   const res = exportMonth(ym);
   const html = HtmlService.createHtmlOutput(
-    `<div style="font-family:sans-serif;font-size:14px"><p>${ym} 月報已建立:打卡 ${res.punchRows} 筆、核准加班 ${res.otRows} 筆、核准請假 ${res.leaveRows} 筆。</p>` +
+    `<div style="font-family:sans-serif;font-size:14px"><p>${ym} 月報已建立:打卡 ${res.punchRows} 筆、核准加班 ${res.otRows} 筆、核准請假 ${res.leaveRows} 筆、核准補卡 ${res.fixRows} 筆(已併進打卡時間)。</p>` +
     (res.capped ? `<p>有 ${res.capped} 天的加班沒有核准,簽退時間已改成下班時間(或該天不列入),明細在「加班調整」工作表。</p>` : '') +
     `<p><a href="${res.url}" target="_blank">按這裡下載 Excel 檔</a>,再到薪資系統「打卡匯入」匯入即可。</p></div>`
   ).setWidth(420).setHeight(200);
@@ -479,6 +516,12 @@ function exportMonth(ym) {
     const id = String(r[1]), key = id + '|' + t.slice(0, 10), hms = t.slice(11, 19);
     const d = days[key] || (days[key] = { id, name: r[2], date: t.slice(0, 10), in: '', out: '' });
     if (r[3] === '上班') { if (!d.in || hms < d.in) d.in = hms; } else if (!d.out || hms > d.out) d.out = hms;
+  });
+  const fixes = reqRows_(SHEET.FIX).filter((r) => r.state === '核准' && r.date.slice(0, 7) === ymS);
+  fixes.forEach((r) => {  // 核准的補卡併進當天的上下班時間
+    const key = r.empId + '|' + r.date, hms = r.time + ':00';
+    const d = days[key] || (days[key] = { id: r.empId, name: r.name, date: r.date, in: '', out: '' });
+    if (r.action === 'in') { if (!d.in || hms < d.in) d.in = hms; } else if (!d.out || hms > d.out) d.out = hms;
   });
   const ot = reqRows_(SHEET.OT).filter((r) => r.state === '核准' && r.date.slice(0, 7) === ymS);
   const otBy = {}; ot.forEach((r) => { const k = r.empId + '|' + r.date; if (!otBy[k] || r.end > otBy[k].end) otBy[k] = r; });
@@ -515,11 +558,13 @@ function exportMonth(ym) {
     ot.map((r) => [r.empId, r.name, r.date, r.start, r.end, r.content, r.no, r.reviewer]));
   put(out.insertSheet('核准請假'), ['編號', '姓名', '請假日', '假別', '時數', '原因', '單號', '審核人'], leave);
   put(out.insertSheet('加班調整'), ['編號', '姓名', '日期', '原始上班', '原始下班', '調整'], adjust);
+  put(out.insertSheet('核准補卡'), ['編號', '姓名', '日期', '動作', '時間', '原因', '單號', '審核人'],
+    fixes.map((r) => [r.empId, r.name, r.date, r.action === 'in' ? '上班' : '下班', r.time, r.reason, r.no, r.reviewer]));
   const file = DriveApp.getFileById(out.getId());
   const parents = DriveApp.getFileById(ss.getId()).getParents();
   if (parents.hasNext()) file.moveTo(parents.next());
   SpreadsheetApp.flush();
-  return { url: `https://docs.google.com/spreadsheets/d/${out.getId()}/export?format=xlsx`, punchRows: punchRows.length, otRows: ot.length, leaveRows: leave.length, capped: adjust.length };
+  return { url: `https://docs.google.com/spreadsheets/d/${out.getId()}/export?format=xlsx`, punchRows: punchRows.length, otRows: ot.length, leaveRows: leave.length, fixRows: fixes.length, capped: adjust.length };
 }
 
 
@@ -644,3 +689,151 @@ function mySlips_(uid, req) {
     .map((r) => ({ sec: r.sec, zh: r.zh, id: r.id_, vi: r.vi, v: r.v instanceof Date ? fmtTime_(r.v) : r.v, unit: r.unit }));
   return { ok: true, months, month: want || '', name: emp.name, empId: emp.id, dept: emp.dept, lines };
 }
+
+
+/* ---------- 補卡申請 ---------- */
+function requestFix_(uid, req, cfg) {
+  const { emp, err } = approved_(uid); if (err) return err;
+  const date = normDate_(req.date), action = req.act === 'out' ? 'out' : 'in', time = normHM_(req.time);
+  const reason = String(req.reason || '').trim().slice(0, 300);
+  if (!date || !time) return { ok: false, code: 'bad_input' };
+  if (!reason) return { ok: false, code: 'need_reason' };
+  const today = now_().slice(0, 10), oldest = Utilities.formatDate(new Date(Date.now() - 31 * 86400000), TZ, 'yyyy/MM/dd');
+  if (date > today || date < oldest) return { ok: false, code: 'fix_range' };
+  return withLock_(() => {
+    if (reqRows_(SHEET.FIX).some((r) => r.empId === emp.id && r.date === date && r.action === action && (r.state === '待審核' || r.state === '核准'))) return { ok: false, code: 'fix_dup' };
+    const no = nextNo_(SHEET.FIX, 'MP'), act = action === 'in' ? '上班' : '下班';
+    sh_(SHEET.FIX).appendRow([no, now_(), "'" + emp.id, emp.name, "'" + date, act, "'" + time, reason, '待審核', '', '', '']);
+    notifyReviewers_(cfg, { kind: 'fix', empId: emp.id }, `【補卡申請】${emp.name}\n${date} ${act} ${time}\n原因:${reason}\n請到 LINE 打卡頁「主管審核」處理。`);
+    return { ok: true, no, requests: myRequests_(emp.id) };
+  });
+}
+
+/* ---------- 我的出勤:某月每天的上下班、補卡、請假、核准加班 ---------- */
+function attendance_(uid, req, cfg) {
+  const { emp, err } = approved_(uid); if (err) return err;
+  const now = now_(), today = now.slice(0, 10), curYm = now.slice(0, 7);
+  const months = [0, 1, 2].map((k) => { const d = new Date(+curYm.slice(0, 4), +curYm.slice(5, 7) - 1 - k, 15); return Utilities.formatDate(d, TZ, 'yyyy/MM'); });
+  const ym = months.includes(String(req.month || '').replace('-', '/')) ? String(req.month).replace('-', '/') : curYm;
+  const days = {};
+  const day = (ds) => days[ds] || (days[ds] = { date: ds, in: '', out: '', fixIn: null, fixOut: null, leave: [], ot: [] });
+  sh_(SHEET.LOG).getDataRange().getValues().slice(1).forEach((r) => {
+    if (String(r[1]) !== emp.id || r[8] !== '成功') return;
+    const t = fmtTime_(r[0]); if (t.slice(0, 7) !== ym) return;
+    const d = day(t.slice(0, 10)), hm = t.slice(11, 16);
+    if (r[3] === '上班') { if (!d.in || hm < d.in) d.in = hm; } else if (!d.out || hm > d.out) d.out = hm;
+  });
+  reqRows_(SHEET.FIX).filter((r) => r.empId === emp.id && r.date.slice(0, 7) === ym && (r.state === '核准' || r.state === '待審核'))
+    .forEach((r) => { day(r.date)[r.action === 'in' ? 'fixIn' : 'fixOut'] = { time: r.time, state: r.state }; });
+  reqRows_(SHEET.OT).filter((r) => r.empId === emp.id && r.date.slice(0, 7) === ym && r.state === '核准')
+    .forEach((r) => day(r.date).ot.push(r.start + '~' + r.end));
+  reqRows_(SHEET.LV).filter((r) => r.empId === emp.id && ['核准', '待審核', '初審通過'].includes(r.state)).forEach((r) => {
+    for (let t = new Date(r.from.replace(/\//g, '-') + 'T12:00:00+08:00'); ; t = new Date(t.getTime() + 86400000)) {
+      const ds = Utilities.formatDate(t, TZ, 'yyyy/MM/dd'); if (ds > r.to) break;
+      if (ds.slice(0, 7) === ym && !isRestDay_(emp, ds, cfg)) day(ds).leave.push({ type: r.leaveType, hours: r.hours, state: r.state });
+    }
+  });
+  const list = [];
+  const last = new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate();
+  for (let i = 1; i <= last; i++) {
+    const ds = `${ym}/${String(i).padStart(2, '0')}`; if (ds > today) break;
+    const d = day(ds), rest = isRestDay_(emp, ds, cfg);
+    if (rest && !d.in && !d.out && !d.leave.length && !d.ot.length && !d.fixIn && !d.fixOut) continue;
+    const leaveH = d.leave.reduce((a, x) => a + x.hours, 0);
+    const hasIn = d.in || d.fixIn, hasOut = d.out || d.fixOut;
+    d.rest = rest; d.holiday = cfg.holidays.has(ds);
+    const chk = !rest && leaveH < 8 && ds >= cfg.remindFrom;  // 提醒開始日以前(舊打卡機並行期間)不標缺卡
+    d.missIn = chk && !hasIn && (ds < today || hm_() > '09:00');
+    d.missOut = chk && !hasOut && ds < today;
+    d.wd = '日一二三四五六'[new Date(ds.replace(/\//g, '-') + 'T12:00:00+08:00').getDay()];
+    list.push(d);
+  }
+  return { ok: true, month: ym, months, days: list.reverse() };
+}
+
+/* ---------- 公告:今天在開始~結束日期內的公告,印尼/越南文空白會自動翻譯並存回 ---------- */
+function notices_() {
+  const sh = sh_(SHEET.ANN), today = now_().slice(0, 10), out = [];
+  const v = sh.getDataRange().getValues();
+  for (let i = 1; i < v.length; i++) {
+    const r = v[i], zh = String(r[2] || '').trim(); if (!zh) continue;
+    const a = normDate_(r[0]) || '0000/00/00', b = normDate_(r[1]) || '9999/99/99';
+    if (today < a || today > b) continue;
+    let id = String(r[3] || '').trim(), vi = String(r[4] || '').trim();
+    try {
+      if (!id) { id = LanguageApp.translate(zh, 'zh-TW', 'id'); sh.getRange(i + 1, 4).setValue(id); }
+      if (!vi) { vi = LanguageApp.translate(zh, 'zh-TW', 'vi'); sh.getRange(i + 1, 5).setValue(vi); }
+    } catch (e) { /* 翻譯失敗就只顯示中文 */ }
+    out.push({ from: a.startsWith('0000') ? '' : a, zh, id, vi });
+  }
+  return out;
+}
+
+/* ---------- 忘打卡提醒(每 15 分鐘檢查一次) ---------- */
+function installReminders() {
+  removeReminders(true);
+  ScriptApp.newTrigger('reminderTick').timeBased().everyMinutes(15).create();
+  const c = settings_();
+  SpreadsheetApp.getUi().alert(`已開啟忘打卡提醒。\n\n從 ${c.remindFrom} 起:\n・${c.remindIn || '(不提醒)'} 還沒打上班卡 → 提醒本人\n・${c.remindOut || '(不提醒)'} 還沒打下班卡 → 提醒本人\n・${c.digestAt || '(不發)'} 把昨天缺卡清單發給 ${c.digestTo.join('、') || '(無)'}\n\n時間可在「設定」修改;休假日和整天請假的人不會提醒。`);
+}
+function removeReminders(silent) {
+  ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'reminderTick').forEach((t) => ScriptApp.deleteTrigger(t));
+  if (silent !== true) SpreadsheetApp.getUi().alert('已關閉忘打卡提醒。');
+}
+function reminderTick() {
+  const cfg = settings_(); if (!cfg.token) return;
+  const now = now_(), today = now.slice(0, 10), hm = now.slice(11, 16);
+  if (today < cfg.remindFrom) return;
+  const props = PropertiesService.getScriptProperties();
+  const once = (key, at, fn) => {  // 每天到了設定時間只做一次(超過 3 小時就不補發)
+    if (!at || hm < at || toMin_(hm) - toMin_(at) > 180) return;
+    const k = 'rem_' + key + '_' + today; if (props.getProperty(k)) return;
+    props.setProperty(k, '1'); fn();
+  };
+  const emps = empRows_().filter((e) => e.state === '核准');
+  const msg = {
+    in: { zh: '提醒您:今天還沒有上班打卡喔!到工廠請記得打卡。如果已經在上班但忘了,請到打卡頁「我的出勤」申請補卡。', id: 'Pengingat: Anda belum absen masuk hari ini. Jika lupa, ajukan koreksi absen di "Kehadiran".', vi: 'Nhắc nhở: Hôm nay bạn chưa chấm công vào ca. Nếu quên, hãy xin bổ sung ở "Chuyên cần của tôi".' },
+    out: { zh: '提醒您:今天還沒有下班打卡喔!如果已經下班忘了打,請到打卡頁「我的出勤」申請補卡。', id: 'Pengingat: Anda belum absen pulang hari ini. Jika lupa, ajukan koreksi absen di "Kehadiran".', vi: 'Nhắc nhở: Hôm nay bạn chưa chấm công tan ca. Nếu quên, hãy xin bổ sung ở "Chuyên cần của tôi".' },
+  };
+  once('in', cfg.remindIn, () => {
+    const st = dayStatus_(emps, today, cfg);
+    emps.forEach((e) => { const x = st[e.id]; if (e.uid && x.work && !x.in) pushTo_(cfg, e.uid, msg.in[langCode_(e.lang)]); });
+  });
+  once('out', cfg.remindOut, () => {
+    const st = dayStatus_(emps, today, cfg);
+    emps.forEach((e) => { const x = st[e.id]; if (e.uid && x.in && !x.out) pushTo_(cfg, e.uid, msg.out[langCode_(e.lang)]); });
+  });
+  once('digest', cfg.digestAt, () => {
+    const y = Utilities.formatDate(new Date(Date.now() - 86400000), TZ, 'yyyy/MM/dd');
+    if (y < cfg.remindFrom) return;
+    const st = dayStatus_(emps, y, cfg), lines = [];
+    emps.forEach((e) => {
+      const x = st[e.id]; if (!x.work && !x.in && !x.out) return;
+      const miss = !x.in && !x.out ? (x.work ? '整天沒打卡' : '') : !x.in ? '缺上班卡' : !x.out ? '缺下班卡' : '';
+      if (miss) lines.push(`・${e.name}:${miss}`);
+    });
+    const pend = reqRows_(SHEET.FIX).filter((r) => r.state === '待審核').length;
+    if (!lines.length && !pend) return;
+    const text = `【${y} 缺卡清單】\n` + (lines.length ? lines.join('\n') : '沒有缺卡') + (pend ? `\n\n待審核補卡 ${pend} 筆,請到 LINE 打卡頁「主管審核」處理。` : '');
+    emps.filter((e) => e.uid && cfg.digestTo.includes(e.name)).forEach((e) => pushTo_(cfg, e.uid, text));
+  });
+}
+// 某天每個人:要不要上班(非休假日、沒有整天請假)、有沒有上班/下班卡(含核准或待審的補卡)
+function dayStatus_(emps, ds, cfg) {
+  const st = {};
+  emps.forEach((e) => (st[e.id] = { work: !isRestDay_(e, ds, cfg), in: false, out: false, leaveH: 0 }));
+  const log = sh_(SHEET.LOG), n = log.getLastRow();
+  if (n >= 2) {
+    const from = Math.max(2, n - 1500);
+    log.getRange(from, 1, n - from + 1, 9).getValues().forEach((r) => {
+      const x = st[String(r[1])]; if (!x || r[8] !== '成功' || fmtTime_(r[0]).slice(0, 10) !== ds) return;
+      if (r[3] === '上班') x.in = true; else x.out = true;
+    });
+  }
+  reqRows_(SHEET.FIX).forEach((r) => { const x = st[r.empId]; if (x && r.date === ds && (r.state === '核准' || r.state === '待審核')) x[r.action] = true; });
+  reqRows_(SHEET.LV).forEach((r) => { const x = st[r.empId]; if (x && ['核准', '待審核', '初審通過'].includes(r.state) && r.from <= ds && ds <= r.to) x.leaveH += r.hours; });
+  Object.values(st).forEach((x) => { if (x.leaveH >= 8) x.work = false; });
+  return st;
+}
+function hm_() { return now_().slice(11, 16); }
+function toMin_(hm) { return +hm.slice(0, 2) * 60 + +hm.slice(3, 5); }
