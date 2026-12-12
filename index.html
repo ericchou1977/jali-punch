@@ -55,7 +55,8 @@
   .slip table { width: 100%; border-collapse: collapse; font-size: 14px; } .slip td { padding: 5px 0; border-bottom: 1px dashed var(--line); vertical-align: top; }
   .slip td.r { text-align: right; white-space: nowrap; } .slip tr.sum td { font-weight: bold; }
   .slip .netbox { margin: 14px 0; background: #fff3e6; border-radius: 10px; padding: 12px; text-align: center; font-size: 20px; font-weight: bold; color: #8a4b12; }
-  .att { font-size: 14px; } .att .d { border-bottom: 1px dashed var(--line); padding: 8px 0; } .att .d .top { display: flex; justify-content: space-between; }
+  .att { font-size: 14px; } .att .d { border-bottom: 1px dashed var(--line); padding: 8px 0; } .att .d .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; font-variant-numeric: tabular-nums; }
+  .att .dt { flex: 0 0 auto; white-space: nowrap; } .att .dt .wd { display: inline-block; min-width: 3.2em; text-align: center; } .att .tm { text-align: right; }
   .att .miss { color: var(--bad); font-weight: bold; } .att .tag { font-size: 11px; background: #fff1d6; color: #8a5a00; border-radius: 8px; padding: 0 5px; margin-left: 3px; }
   .att .fixb { background: var(--bad); color: #fff; border: 0; border-radius: 8px; padding: 6px 10px; font-size: 13px; margin: 6px 6px 0 0; }
   .notice { background: #fff3e6; border-left: 4px solid var(--main); } .notice div + div { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
@@ -390,8 +391,8 @@ function renderAtt() {
     const inT = tm(d.in, d.fixIn), outT = tm(d.out, d.fixOut);
     const extra = [d.holiday ? L.holiday : d.rest ? L.restDay : '', ...d.leave.map((x) => `${L.types[x.type] || x.type} ${x.hours}${L.h}${x.state !== '核准' ? '(' + (L.states[x.state] || x.state) + ')' : ''}`), ...d.ot.map((x) => `${L.otTag} ${x}`)].filter(Boolean).join(' · ');
     const key = d.date;
-    return `<div class="d"><div class="top"><b>${d.date.slice(5)} (${wdName(d.wd)})</b>
-      <span>${L.in} ${inT || (d.missIn ? `<span class="miss">${L.missIn}</span>` : '—')} / ${L.out} ${outT || (d.missOut ? `<span class="miss">${L.missOut}</span>` : '—')}</span></div>
+    return `<div class="d"><div class="top"><b class="dt">${d.date.slice(5)} <span class="wd">(${wdName(d.wd)})</span></b>
+      <span class="tm">${L.in} ${inT || (d.missIn ? `<span class="miss">${L.missIn}</span>` : '—')} / ${L.out} ${outT || (d.missOut ? `<span class="miss">${L.missOut}</span>` : '—')}</span></div>
       ${extra ? `<div class="small">${esc(extra)}</div>` : ''}
       ${d.missIn ? `<button class="fixb" data-fix="${key}|in">${L.fixIn}</button>` : ''}${d.missOut ? `<button class="fixb" data-fix="${key}|out">${L.fixOut}</button>` : ''}
       ${fixOpen.startsWith(key + '|') ? fixForm(key, fixOpen.split('|')[1]) : ''}</div>`;
