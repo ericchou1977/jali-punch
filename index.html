@@ -49,6 +49,13 @@
   .small { font-size: 13px; color: #888; }
   .link { background: none; border: 0; color: var(--main); text-decoration: underline; font-size: 13px; padding: 0; }
   .center { text-align: center; padding: 30px 0; color: #888; }
+  .slip h2 { text-align: center; margin: 0; font-size: 18px; } .slip .sub { display: block; font-size: 12px; color: #999; font-weight: normal; }
+  .slip .who { display: flex; justify-content: space-between; font-size: 14px; color: #555; margin: 10px 0; flex-wrap: wrap; gap: 6px; }
+  .slip h4 { margin: 14px 0 4px; font-size: 15px; color: var(--main); border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  .slip table { width: 100%; border-collapse: collapse; font-size: 14px; } .slip td { padding: 5px 0; border-bottom: 1px dashed var(--line); vertical-align: top; }
+  .slip td.r { text-align: right; white-space: nowrap; } .slip tr.sum td { font-weight: bold; }
+  .slip .netbox { margin: 14px 0; background: #fff3e6; border-radius: 10px; padding: 12px; text-align: center; font-size: 20px; font-weight: bold; color: #8a4b12; }
+  .slip .thanks { text-align: center; margin-top: 16px; color: var(--main); font-weight: bold; }
 </style>
 </head>
 <body>
@@ -69,7 +76,8 @@ let apiIdx = 0; // 記住哪個網址連得上
 
 const T = {
   zh: {
-    punch: '打卡', ot: '加班申請', leave: '請假申請', mine: '我的申請', review: '主管審核',
+    punch: '打卡', ot: '加班申請', leave: '請假申請', mine: '我的申請', salary: '薪資單', review: '主管審核',
+    slipTitle: '薪資單', month: '月份', earn: '應發項目', ded: '應扣項目', otSec: '加班與出勤', lvSec: '請假與特休', noteSec: '備註', noSlip: '目前還沒有發布的薪資單', units: { hours: '小時', days: '天', times: '次' }, thanks: '謝謝您的努力工作付出,棒棒噠!', loading: '讀取中…',
     hello: '您好', clockIn: '上班打卡', clockOut: '下班打卡', todayRec: '今天的打卡紀錄', none: '還沒有紀錄',
     in: '上班', out: '下班', locating: '正在取得位置…', sending: '送出中…',
     okPunch: (t, x) => `${t} ${x} 打卡成功!`, dup: '剛剛已經打過卡了',
@@ -88,7 +96,8 @@ const T = {
     noReq: '最近沒有申請紀錄', watchT: '加班動態(只能查看)', reviewer: '審核', h: '小時', error: '發生錯誤,請稍後再試:', reviewed: '已處理',
   },
   id: {
-    punch: 'Absen', ot: 'Lembur', leave: 'Cuti/Izin', mine: 'Pengajuan', review: 'Persetujuan',
+    punch: 'Absen', ot: 'Lembur', leave: 'Cuti/Izin', mine: 'Pengajuan', salary: 'Slip Gaji', review: 'Persetujuan',
+    slipTitle: 'Slip Gaji', month: 'Bulan', earn: 'Pendapatan', ded: 'Potongan', otSec: 'Lembur & Kehadiran', lvSec: 'Cuti', noteSec: 'Catatan', noSlip: 'Belum ada slip gaji', units: { hours: 'jam', days: 'hari', times: 'kali' }, thanks: 'Terima kasih atas kerja keras Anda!', loading: 'Memuat…',
     hello: 'Halo', clockIn: 'Absen Masuk', clockOut: 'Absen Pulang', todayRec: 'Absen hari ini', none: 'Belum ada catatan',
     in: 'Masuk', out: 'Pulang', locating: 'Mencari lokasi…', sending: 'Mengirim…',
     okPunch: (t, x) => `${t} absen ${x} berhasil!`, dup: 'Anda baru saja absen',
@@ -107,7 +116,8 @@ const T = {
     noReq: 'Belum ada pengajuan', watchT: 'Daftar lembur (lihat saja)', reviewer: 'Oleh', h: 'jam', error: 'Terjadi kesalahan, coba lagi: ', reviewed: 'Selesai',
   },
   vi: {
-    punch: 'Chấm công', ot: 'Tăng ca', leave: 'Xin nghỉ', mine: 'Đơn của tôi', review: 'Duyệt đơn',
+    punch: 'Chấm công', ot: 'Tăng ca', leave: 'Xin nghỉ', mine: 'Đơn của tôi', salary: 'Phiếu lương', review: 'Duyệt đơn',
+    slipTitle: 'Phiếu lương', month: 'Tháng', earn: 'Thu nhập', ded: 'Khấu trừ', otSec: 'Tăng ca & Chuyên cần', lvSec: 'Nghỉ phép', noteSec: 'Ghi chú', noSlip: 'Chưa có phiếu lương', units: { hours: 'giờ', days: 'ngày', times: 'lần' }, thanks: 'Cảm ơn sự nỗ lực của bạn!', loading: 'Đang tải…',
     hello: 'Xin chào', clockIn: 'Vào ca', clockOut: 'Tan ca', todayRec: 'Chấm công hôm nay', none: 'Chưa có',
     in: 'vào ca', out: 'tan ca', locating: 'Đang lấy vị trí…', sending: 'Đang gửi…',
     okPunch: (t, x) => `${t} chấm công ${x} thành công!`, dup: 'Bạn vừa chấm công rồi',
@@ -179,10 +189,10 @@ function errText(r) {
 function renderNav() {
   const nav = $('#nav');
   if (!me || me.state !== 'approved') { nav.style.display = 'none'; return; }
-  const L = t(), tabs = ['punch', 'ot', 'leave', 'mine'].concat(me.supervisor ? ['review'] : []);
+  const L = t(), tabs = ['punch', 'ot', 'leave', 'mine', 'salary'].concat(me.supervisor ? ['review'] : []);
   nav.style.display = 'flex';
   nav.innerHTML = tabs.map((k) => `<button data-k="${k}" class="${k === tab ? 'on' : ''}">${L[k]}${k === 'review' && me.pendingCount ? `<span class="badge">${me.pendingCount}</span>` : ''}</button>`).join('');
-  nav.querySelectorAll('button').forEach((b) => (b.onclick = () => { tab = b.dataset.k; flash = null; render(); if (tab === 'review') loadPending(); if (tab === 'mine' || tab === 'punch') refreshMe(); }));
+  nav.querySelectorAll('button').forEach((b) => (b.onclick = () => { tab = b.dataset.k; flash = null; render(); if (tab === 'review') loadPending(); if (tab === 'mine' || tab === 'punch') refreshMe(); if (tab === 'salary') loadSlip(); }));
 }
 
 function render() {
@@ -207,6 +217,7 @@ function render() {
   else if (tab === 'leave') renderLeave();
   else if (tab === 'mine') renderMine();
   else if (tab === 'review') renderReview();
+  else if (tab === 'salary') renderSlip();
   if (flash) showMsg(flash.text, flash.kind);
 }
 
@@ -347,6 +358,42 @@ function askNote(no) {
   });
 }
 
+/* ===== 薪資單 ===== */
+let slip = null, slipLoading = false;
+async function loadSlip(month) {
+  slipLoading = true; if (tab === 'salary') renderSlip();
+  const r = await api('slips', { month: month || '' }).catch((e) => ({ ok: false, message: e.message }));
+  slipLoading = false; slip = r; if (tab === 'salary') renderSlip();
+}
+function money(v) { const n = Math.round(Number(v) || 0); return n.toLocaleString('en-US'); }
+function renderSlip() {
+  const L = t(), lg = lang || 'zh';
+  if (slipLoading && !slip) { $('#app').innerHTML = `<div class="card center">${L.loading}</div>`; return; }
+  if (!slip) { $('#app').innerHTML = `<div class="card center">${L.loading}</div>`; loadSlip(); return; }
+  if (!slip.ok) { $('#app').innerHTML = `<div class="card"><div class="msg bad" style="display:block">${errText(slip)}</div></div>`; return; }
+  if (!slip.months.length) { $('#app').innerHTML = `<div class="card center">${L.noSlip}</div>`; return; }
+  const lab = (x) => { const main = lg === 'id' ? x.id : lg === 'vi' ? x.vi : x.zh; return esc(main || x.zh) + (lg !== 'zh' && x.zh && main ? `<span class="sub">${esc(x.zh)}</span>` : ''); };
+  const val = (x) => x.v === '' || x.v === null || x.v === undefined ? '—' : x.unit === 'money' ? money(x.v) : x.unit === 'text' ? esc(x.v) : `${esc(x.v)} ${esc((L.units || {})[x.unit] || '')}`;
+  const sec = (k) => slip.lines.filter((x) => x.sec === k);
+  const tbl = (rows) => `<table>${rows.map((x) => `<tr class="${x.sec === 'sum' ? 'sum' : ''}"><td>${lab(x)}</td><td class="r">${val(x)}</td></tr>`).join('')}</table>`;
+  const sums = sec('sum'), net = sums[sums.length - 1], gross = sums[0], dedT = sums.length > 2 ? sums[1] : null;
+  const [y, mo] = slip.month.split('-');
+  $('#app').innerHTML = `<div class="card slip">
+    <label>${L.month}</label><select id="slipM">${slip.months.map((m) => `<option ${m === slip.month ? 'selected' : ''}>${m}</option>`).join('')}</select>
+    <div style="height:12px"></div>
+    <h2>佳麗果物股份有限公司</h2><h2>${esc(L.slipTitle)}${lg !== 'zh' ? '<span class="sub">薪資單</span>' : ''}</h2>
+    <div class="who"><span>${esc(slip.name)}</span><span>${esc(slip.empId)}</span><span>${esc(slip.dept || '')}</span><span>${y}/${mo}</span></div>
+    <h4>${L.earn}</h4>${tbl(sec('earn').concat(gross ? [gross] : []))}
+    <h4>${L.ded}</h4>${tbl(sec('ded').concat(dedT ? [dedT] : []))}
+    ${net ? `<div class="netbox">${lab(net)}<div style="height:6px"></div>NT$ ${money(net.v)}</div>` : ''}
+    ${sec('ot').length ? `<h4>${L.otSec}</h4>${tbl(sec('ot'))}` : ''}
+    ${sec('leave').length ? `<h4>${L.lvSec}</h4>${tbl(sec('leave'))}` : ''}
+    ${sec('note').length ? `<h4>${L.noteSec}</h4>${sec('note').map((x) => `<div>${esc(x.v)}</div>`).join('')}` : ''}
+    <div class="thanks">謝謝您的努力工作付出,棒棒噠!${lg !== 'zh' ? `<span class="sub">${esc(L.thanks)}</span>` : ''}</div>
+  </div>`;
+  $('#slipM').onchange = (e) => loadSlip(e.target.value);
+}
+
 /* ===== 啟動 ===== */
 async function start() {
   try {
@@ -379,6 +426,12 @@ async function demoApi(action, d) {
   const now = new Date(), hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
   if (action === 'status') return demo.me;
   if (action === 'punch') { demo.me.today.push({ type: d.type, time: hm }); return { ok: true, type: d.type, time: hm, dist: 35, today: demo.me.today }; }
+  if (action === 'slips') return { ok: true, months: ['2026-12', '2026-11'], month: d.month || '2026-12', name: '王小明', empId: '0001', dept: '包裝部', lines: [
+    { sec: 'earn', zh: '本薪', id: 'Gaji pokok', vi: 'Lương cơ bản', v: 29500, unit: 'money' }, { sec: 'earn', zh: '加班費', id: 'Uang lembur', vi: 'Tiền tăng ca', v: 6123, unit: 'money' },
+    { sec: 'ded', zh: '勞保費', id: 'Asuransi tenaga kerja', vi: 'Bảo hiểm lao động', v: 679, unit: 'money' }, { sec: 'ded', zh: '健保費', id: 'Asuransi kesehatan', vi: 'Bảo hiểm y tế', v: 458, unit: 'money' },
+    { sec: 'sum', zh: '應發合計', id: 'Total pendapatan', vi: 'Tổng thu nhập', v: 35623, unit: 'money' }, { sec: 'sum', zh: '應扣合計', id: 'Total potongan', vi: 'Tổng khấu trừ', v: 1137, unit: 'money' }, { sec: 'sum', zh: '實領金額', id: 'Gaji bersih', vi: 'Thực lĩnh', v: 34486, unit: 'money' },
+    { sec: 'ot', zh: '加班1(前46小時)', id: 'Lembur 1', vi: 'Tăng ca 1', v: 30, unit: 'hours' }, { sec: 'ot', zh: '遲到早退', id: 'Terlambat', vi: 'Đi trễ', v: 0, unit: 'times' },
+    { sec: 'leave', zh: '病假', id: 'Sakit', vi: 'Nghỉ ốm', v: 4, unit: 'hours' }, { sec: 'leave', zh: '特休剩餘', id: 'Sisa cuti tahunan', vi: 'Phép năm còn lại', v: 5.5, unit: 'days' } ] };
   if (action === 'pending') return { ok: true, items: demo.pending, watch: [{ kind: 'ot', no: 'OT2612-002', applied: '2026/12/11 16:00:00', empId: '0005', name: '馬自達', date: '2026/12/11', start: '17:00', end: '20:00', content: '包裝', state: '核准', reviewer: '莊素女' }] };
   if (action === 'review') { demo.pending = demo.pending.filter((x) => x.no !== d.no); return { ok: true, items: demo.pending }; }
   if (action === 'cancel') { demo.me.requests.forEach((x) => x.no === d.no && (x.state = '取消')); return { ok: true, requests: demo.me.requests }; }

@@ -13,7 +13,8 @@
  */
 
 const TZ = 'Asia/Taipei';
-const SHEET = { SET: '設定', EMP: '員工', LOG: '打卡紀錄', OT: '加班申請', LV: '請假申請' };
+const SHEET = { SET: '設定', EMP: '員工', LOG: '打卡紀錄', OT: '加班申請', LV: '請假申請', SLIP: '薪資單', PUB: '薪資單發布' };
+const SLIP_HEAD = ['月份', '編號', '姓名', '區塊', '順序', '項目_中', '項目_印尼', '項目_越南', '數值', '單位'];
 const HEAD = {
   EMP: ['編號', '姓名', '部門', '語言', '角色', '固定休假日', 'LINE綁定ID', '狀態', '申請時間'],
   LOG: ['時間', '員工編號', '員工姓名', '動作', '緯度', '經度', '距離(公尺)', '定位誤差(公尺)', '結果'],
@@ -42,6 +43,9 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('LINE打卡')
     .addItem('第一次使用:建立工作表', 'setupSheets')
     .addItem('匯出月報(給薪資系統)', 'exportMonthDialog')
+    .addSeparator()
+    .addItem('上傳並發布薪資單', 'uploadSlipDialog')
+    .addItem('取消發布某月薪資單', 'unpublishSlipDialog')
     .addToUi();
 }
 
@@ -116,6 +120,7 @@ function handle_(text) {
       cancel: () => cancel_(uid, req),
       pending: () => pendingList_(uid),
       review: () => review_(uid, req, cfg),
+      slips: () => mySlips_(uid, req),
     };
     out = A[req.action] ? A[req.action]() : { ok: false, code: 'bad_action' };
   } catch (err) {
@@ -467,4 +472,118 @@ function exportMonth(ym) {
   if (parents.hasNext()) file.moveTo(parents.next());
   SpreadsheetApp.flush();
   return { url: `https://docs.google.com/spreadsheets/d/${out.getId()}/export?format=xlsx`, punchRows: punchRows.length, otRows: ot.length, leaveRows: leave.length, capped: adjust.length };
+}
+
+
+/* ---------- 薪資單(員工在 LINE 打卡頁查看自己的) ---------- */
+function slipSheets_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sl = ss.getSheetByName(SHEET.SLIP);
+  if (!sl) { sl = ss.insertSheet(SHEET.SLIP); sl.appendRow(SLIP_HEAD); sl.setFrozenRows(1); sl.getRange('A:C').setNumberFormat('@'); }
+  let pb = ss.getSheetByName(SHEET.PUB);
+  if (!pb) { pb = ss.insertSheet(SHEET.PUB); pb.appendRow(['月份', '發布時間', '人數', '發布者']); pb.setFrozenRows(1); pb.getRange('A:A').setNumberFormat('@'); }
+  return { sl, pb };
+}
+function ymOf_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM');
+  const m = String(v || '').match(/(\d{4})\D?(\d{1,2})/); return m ? `${m[1]}-${m[2].padStart(2, '0')}` : '';
+}
+function publishedMonths_() {
+  const { pb } = slipSheets_();
+  return pb.getDataRange().getValues().slice(1).map((r) => ymOf_(r[0])).filter(Boolean);
+}
+
+function uploadSlipDialog() {
+  const html = HtmlService.createHtmlOutput(`
+<div style="font-family:sans-serif;font-size:14px;line-height:1.6">
+  <p>選擇薪資系統匯出的「LINE薪資單_年-月.xlsx」,按「上傳並發布」。<br>同一個月重新上傳會取代舊的。</p>
+  <input type="file" id="f" accept=".xlsx,.xls"><br><br>
+  <button id="b" style="font-size:15px;padding:6px 16px">上傳並發布</button>
+  <p id="m" style="color:#a33"></p>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+document.getElementById('b').onclick = function () {
+  var f = document.getElementById('f').files[0], m = document.getElementById('m');
+  if (!f) { m.textContent = '請先選擇檔案'; return; }
+  m.style.color = '#555'; m.textContent = '讀取中…'; this.disabled = true; var btn = this;
+  var rd = new FileReader();
+  rd.onload = function () {
+    try {
+      var wb = XLSX.read(new Uint8Array(rd.result), { type: 'array' });
+      var sn = wb.SheetNames.indexOf('LINE薪資單') >= 0 ? 'LINE薪資單' : wb.SheetNames[0];
+      var rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' });
+      m.textContent = '上傳中…';
+      google.script.run.withSuccessHandler(function (r) { m.style.color = '#1f6e3f'; m.innerHTML = r; })
+        .withFailureHandler(function (e) { m.style.color = '#a33'; m.textContent = e.message; btn.disabled = false; }).uploadSlips(rows);
+    } catch (e) { m.style.color = '#a33'; m.textContent = '檔案讀取失敗:' + e.message; btn.disabled = false; }
+  };
+  rd.readAsArrayBuffer(f);
+};
+</script>`).setWidth(460).setHeight(260);
+  SpreadsheetApp.getUi().showModalDialog(html, '上傳並發布薪資單');
+}
+
+// 由上傳視窗呼叫:寫入「薪資單」、記錄發布、通知員工
+function uploadSlips(rows) {
+  if (!rows || rows.length < 2) throw new Error('檔案裡沒有資料');
+  const h = rows[0].map((x) => String(x).trim());
+  const idx = SLIP_HEAD.map((k) => h.indexOf(k));
+  if (idx.some((i) => i < 0)) throw new Error('欄位不對,請使用薪資系統「匯出 LINE 薪資單」產生的檔案');
+  const data = rows.slice(1).map((r) => idx.map((i) => r[i])).filter((r) => r[0] && (r[1] || r[2]));
+  data.forEach((r) => { r[0] = ymOf_(r[0]); r[1] = String(r[1]).trim(); r[2] = String(r[2]).trim(); });
+  const months = [...new Set(data.map((r) => r[0]))];
+  if (months.length !== 1) throw new Error('一個檔案只能有一個月份,目前有:' + months.join('、'));
+  const ym = months[0];
+  return withLock_(() => {
+    const { sl, pb } = slipSheets_();
+    const all = sl.getDataRange().getValues();
+    const keep = all.slice(1).filter((r) => ymOf_(r[0]) !== ym);
+    sl.getRange(2, 1, Math.max(sl.getLastRow() - 1, 1), SLIP_HEAD.length).clearContent();
+    const out = keep.concat(data);
+    if (out.length) sl.getRange(2, 1, out.length, SLIP_HEAD.length).setValues(out.map((r) => r.map((v) => (v === null || v === undefined ? '' : v))));
+    const people = [...new Set(data.map((r) => r[1] || r[2]))].length;
+    const pubRows = pb.getDataRange().getValues();
+    const at = pubRows.findIndex((r, i) => i > 0 && ymOf_(r[0]) === ym);
+    const rec = ["'" + ym, now_(), people, Session.getActiveUser().getEmail() || ''];
+    if (at > 0) pb.getRange(at + 1, 1, 1, 4).setValues([rec]); else pb.appendRow(rec);
+    // 通知有綁定 LINE 的員工(設定裡有填 Channel Access Token 才會發)
+    const cfg = settings_(), [y, mo] = ym.split('-');
+    const ids = new Set(data.map((r) => r[1])), names = new Set(data.map((r) => r[2]));
+    const msg = { zh: `您的 ${y}年${+mo}月 薪資單已發布,請點下方選單「打卡」→「薪資單」查看。`,
+      id: `Slip gaji ${mo}/${y} sudah terbit. Tekan menu "打卡" di bawah → "Slip Gaji".`,
+      vi: `Phiếu lương tháng ${mo}/${y} đã phát hành. Nhấn menu "打卡" bên dưới → "Phiếu lương".` };
+    let sent = 0;
+    empRows_().filter((e) => e.uid && e.state === '核准' && (ids.has(e.id) || names.has(e.name))).forEach((e) => {
+      if (cfg.token) { pushTo_(cfg, e.uid, msg[langCode_(e.lang)]); sent++; }
+    });
+    return `已發布 ${ym} 薪資單,共 ${people} 人。` + (cfg.token ? `<br>已用 LINE 通知 ${sent} 位員工。` : '<br>(設定裡沒有填 LINE 訊息 Token,所以沒有發通知,員工打開打卡頁「薪資單」就看得到。)') + '<br>可以關閉這個視窗了。';
+  });
+}
+
+function unpublishSlipDialog() {
+  const ui = SpreadsheetApp.getUi();
+  const r = ui.prompt('取消發布', '要取消哪個月的薪資單?(格式 yyyy-MM)員工將看不到該月,資料仍保留。', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  const ym = ymOf_(r.getResponseText());
+  const { pb } = slipSheets_();
+  const v = pb.getDataRange().getValues();
+  for (let i = v.length - 1; i >= 1; i--) if (ymOf_(v[i][0]) === ym) pb.deleteRow(i + 1);
+  ui.alert(`${ym} 已取消發布。要重新發布,再上傳一次即可。`);
+}
+
+// API:回傳自己已發布月份的薪資單(最近 12 個月)
+function mySlips_(uid, req) {
+  const { emp, err } = approved_(uid); if (err) return err;
+  const pub = new Set(publishedMonths_());
+  const { sl } = slipSheets_();
+  const rows = sl.getDataRange().getValues().slice(1)
+    .map((r) => ({ ym: ymOf_(r[0]), id: String(r[1]).trim(), name: String(r[2]).trim(), sec: String(r[3]), ord: Number(r[4]) || 0,
+      zh: String(r[5]), id_: String(r[6]), vi: String(r[7]), v: r[8], unit: String(r[9]) }))
+    .filter((r) => pub.has(r.ym) && (r.id ? r.id === emp.id && r.name === emp.name || r.name === emp.name : r.name === emp.name));
+  const months = [...new Set(rows.map((r) => r.ym))].sort().reverse().slice(0, 12);
+  const want = months.includes(req.month) ? req.month : months[0];
+  const lines = rows.filter((r) => r.ym === want).sort((a, b) => a.ord - b.ord)
+    .map((r) => ({ sec: r.sec, zh: r.zh, id: r.id_, vi: r.vi, v: r.v instanceof Date ? fmtTime_(r.v) : r.v, unit: r.unit }));
+  return { ok: true, months, month: want || '', name: emp.name, empId: emp.id, dept: emp.dept, lines };
 }
