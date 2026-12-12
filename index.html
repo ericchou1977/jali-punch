@@ -182,7 +182,7 @@ function renderNav() {
   const L = t(), tabs = ['punch', 'ot', 'leave', 'mine'].concat(me.supervisor ? ['review'] : []);
   nav.style.display = 'flex';
   nav.innerHTML = tabs.map((k) => `<button data-k="${k}" class="${k === tab ? 'on' : ''}">${L[k]}${k === 'review' && me.pendingCount ? `<span class="badge">${me.pendingCount}</span>` : ''}</button>`).join('');
-  nav.querySelectorAll('button').forEach((b) => (b.onclick = () => { tab = b.dataset.k; flash = null; render(); if (tab === 'review') loadPending(); }));
+  nav.querySelectorAll('button').forEach((b) => (b.onclick = () => { tab = b.dataset.k; flash = null; render(); if (tab === 'review') loadPending(); if (tab === 'mine' || tab === 'punch') refreshMe(); }));
 }
 
 function render() {
@@ -309,6 +309,11 @@ function renderMine() {
   }));
 }
 
+// 重新讀取自己的申請狀態與今日打卡(審核後狀態會變)
+async function refreshMe() {
+  const r = await api('status').catch(() => null);
+  if (r && r.ok && r.state === 'approved') { me.requests = r.requests; me.today = r.today; if (tab === 'mine') renderMine(); }
+}
 async function loadPending() {
   const r = await api('pending').catch(() => null);
   if (r && r.ok) { pending = r.items; watch = r.watch || []; me.pendingCount = pending.length; if (tab === 'review') render(); }
@@ -322,7 +327,7 @@ function renderReview() {
     if (note === null) return;
     showMsg(L.sending, 'info');
     const r = await api('review', { no, approve, note }).catch((e) => ({ ok: false, message: e.message }));
-    if (r.ok) { pending = r.items; watch = r.watch || watch; me.pendingCount = pending.length; flash = { text: `${no} ${L.reviewed}`, kind: 'ok' }; render(); }
+    if (r.ok) { pending = r.items; watch = r.watch || watch; me.pendingCount = pending.length; flash = { text: `${no} ${L.reviewed}`, kind: 'ok' }; render(); refreshMe(); }
     else showMsg(errText(r), 'bad');
   };
   document.querySelectorAll('[data-ok]').forEach((b) => (b.onclick = () => go(b.dataset.ok, true)));
