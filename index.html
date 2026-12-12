@@ -62,7 +62,8 @@
 <script>
 /* ===== 部署前要改的兩個設定 ===== */
 const LIFF_ID = '2013148281-QM52BPrH';                 // LINE Developers > LIFF 分頁的 LIFF ID
-const API_URL = 'https://script.google.com/a/macros/beautifruits.com.tw/s/AKfycbzpJWvYAYdof2ftQtRYOhbJy7VF1eADMmyP69zkTyehh8FA_Z44XjGmUv7On14OAKm26Q/exec'; // Apps Script 部署後的 /exec 網址
+const API_ID = 'AKfycbzpJWvYAYdof2ftQtRYOhbJy7VF1eADMmyP69zkTyehh8FA_Z44XjGmUv7On14OAKm26Q'; // Apps Script 部署作業 ID
+const API_URLS = [`https://script.google.com/macros/s/${API_ID}/exec`, `https://script.google.com/a/macros/beautifruits.com.tw/s/${API_ID}/exec`];
 /* ================================ */
 
 const T = {
@@ -137,9 +138,15 @@ const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(
 
 async function api(action, data = {}) {
   if (DEMO) return demoApi(action, data);
-  const res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action, idToken: liff.getIDToken(), ...data }) });
-  return res.json();
+  const body = JSON.stringify({ action, idToken: liff.getIDToken(), ...data });
+  let lastErr;
+  for (const url of API_URLS) {  // 第一個網址連不上就試第二個
+    try {
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body, redirect: 'follow' });
+      return await res.json();
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
 }
 
 function setLang(l) {
