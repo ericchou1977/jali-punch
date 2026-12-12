@@ -93,7 +93,7 @@ const T = {
     types: { 特休: '特休', 病假: '病假', 事假: '事假', 加班換休: '加班換休', 產假: '產假', 公假: '公假', 婚假: '婚假', 喪假: '喪假', 生理假: '生理假', 其他: '其他' },
     states: { 待審核: '待審核', 核准: '核准', 退回: '退回', 取消: '已取消' },
     cancel: '取消申請', approve: '核准', reject: '退回', noteQ: '退回原因(可空白)', noPending: '目前沒有待審核的申請',
-    noReq: '最近沒有申請紀錄', watchT: '加班動態(只能查看)', reviewer: '審核', h: '小時', error: '發生錯誤,請稍後再試:', reviewed: '已處理',
+    noReq: '最近沒有申請紀錄', watchT: '加班動態(只能查看)', alRemain: '特休剩餘', alNote: (d) => `(計算至 ${d},已扣除申請中的特休)`, alShort: (r, n) => `特休剩餘 ${r} 天,這次申請需要 ${n} 天,不夠喔。`, dayU: '天', reviewer: '審核', h: '小時', error: '發生錯誤,請稍後再試:', reviewed: '已處理',
   },
   id: {
     punch: 'Absen', ot: 'Lembur', leave: 'Cuti/Izin', mine: 'Pengajuan', salary: 'Slip Gaji', review: 'Persetujuan',
@@ -113,7 +113,7 @@ const T = {
     types: { 特休: 'Cuti tahunan', 病假: 'Sakit', 事假: 'Izin pribadi', 加班換休: 'Ganti lembur', 產假: 'Melahirkan', 公假: 'Dinas', 婚假: 'Menikah', 喪假: 'Duka', 生理假: 'Haid', 其他: 'Lainnya' },
     states: { 待審核: 'Menunggu', 核准: 'Disetujui', 退回: 'Ditolak', 取消: 'Dibatalkan' },
     cancel: 'Batalkan', approve: 'Setujui', reject: 'Tolak', noteQ: 'Alasan ditolak (boleh kosong)', noPending: 'Tidak ada pengajuan',
-    noReq: 'Belum ada pengajuan', watchT: 'Daftar lembur (lihat saja)', reviewer: 'Oleh', h: 'jam', error: 'Terjadi kesalahan, coba lagi: ', reviewed: 'Selesai',
+    noReq: 'Belum ada pengajuan', watchT: 'Daftar lembur (lihat saja)', alRemain: 'Sisa cuti tahunan', alNote: (d) => `(per ${d}, sudah dikurangi pengajuan)`, alShort: (r, n) => `Sisa cuti tahunan ${r} hari, pengajuan ini butuh ${n} hari. Tidak cukup.`, dayU: 'hari', reviewer: 'Oleh', h: 'jam', error: 'Terjadi kesalahan, coba lagi: ', reviewed: 'Selesai',
   },
   vi: {
     punch: 'Chấm công', ot: 'Tăng ca', leave: 'Xin nghỉ', mine: 'Đơn của tôi', salary: 'Phiếu lương', review: 'Duyệt đơn',
@@ -133,7 +133,7 @@ const T = {
     types: { 特休: 'Phép năm', 病假: 'Nghỉ ốm', 事假: 'Việc riêng', 加班換休: 'Nghỉ bù tăng ca', 產假: 'Thai sản', 公假: 'Công vụ', 婚假: 'Kết hôn', 喪假: 'Tang', 生理假: 'Kinh nguyệt', 其他: 'Khác' },
     states: { 待審核: 'Chờ duyệt', 核准: 'Đã duyệt', 退回: 'Từ chối', 取消: 'Đã hủy' },
     cancel: 'Hủy đơn', approve: 'Duyệt', reject: 'Từ chối', noteQ: 'Lý do từ chối (có thể bỏ trống)', noPending: 'Không có đơn chờ duyệt',
-    noReq: 'Chưa có đơn nào', watchT: 'Danh sách tăng ca (chỉ xem)', reviewer: 'Người duyệt', h: 'giờ', error: 'Có lỗi, hãy thử lại: ', reviewed: 'Đã xử lý',
+    noReq: 'Chưa có đơn nào', watchT: 'Danh sách tăng ca (chỉ xem)', alRemain: 'Phép năm còn lại', alNote: (d) => `(tính đến ${d}, đã trừ đơn đang xin)`, alShort: (r, n) => `Phép năm còn ${r} ngày, đơn này cần ${n} ngày. Không đủ.`, dayU: 'ngày', reviewer: 'Người duyệt', h: 'giờ', error: 'Có lỗi, hãy thử lại: ', reviewed: 'Đã xử lý',
   },
 };
 const LEAVE_TYPES = ['特休', '病假', '事假', '加班換休', '公假', '婚假', '喪假', '產假', '生理假', '其他'];
@@ -183,7 +183,7 @@ function showMsg(text, kind) { flash = { text, kind }; const m = $('#msg'); if (
 function errText(r) {
   const L = t();
   return { not_found: L.notFound, already_bound: L.bound, pending: L.pending, disabled: L.disabled, no_gps: L.noGps,
-    need_content: L.needContent, bad_time: L.badTime, bad_input: L.badInput }[r.code] || (L.error + (r.message || r.code));
+    need_content: L.needContent, bad_time: L.badTime, bad_input: L.badInput, al_short: r.code === 'al_short' ? L.alShort(r.remain, r.need) : '' }[r.code] || (L.error + (r.message || r.code));
 }
 
 function renderNav() {
@@ -229,10 +229,14 @@ function renderPunch() {
       <div class="clock" id="clock"></div><div class="date" id="date"></div>
       <div class="big"><button class="in" id="bIn">${L.clockIn}</button><button class="out" id="bOut">${L.clockOut}</button></div>
       <div id="msg"></div></div>
-    <div class="card"><h3>${L.todayRec}</h3><div class="rows">${rec}</div></div>`;
+    <div class="card"><h3>${L.todayRec}</h3><div class="rows">${rec}</div></div>${alHtml()}`;
   tick();
   $('#bIn').onclick = () => doPunch('in');
   $('#bOut').onclick = () => doPunch('out');
+}
+function alHtml() {
+  const L = t(), a = me && me.al; if (!a) return '';
+  return `<div class="card"><div class="rows"><div><span>${L.alRemain}</span><b>${a.remain} ${L.dayU}</b></div></div><div class="small">${L.alNote(esc(a.asOf || ''))}</div></div>`;
 }
 function tick() {
   const c = $('#clock'); if (!c) return;
@@ -283,7 +287,7 @@ function renderLeave() {
       <div><label>${L.to}</label><input type="date" id="lvTo" value="${todayStr()}"></div></div>
     <label>${L.hours}</label><select id="lvHours">${[8, 7, 6, 5, 4, 3, 2, 1, 0.5].map((h) => `<option>${h}</option>`).join('')}</select>
     <label>${L.reason}</label><textarea id="lvReason"></textarea>
-    <button class="submit" id="lvBtn">${L.submit}</button><div id="msg"></div></div>`;
+    <button class="submit" id="lvBtn">${L.submit}</button><div id="msg"></div></div>${alHtml()}`;
   $('#lvFrom').onchange = () => { if ($('#lvTo').value < $('#lvFrom').value) $('#lvTo').value = $('#lvFrom').value; };
   $('#lvBtn').onclick = () => submit('requestLeave', { leaveType: $('#lvType').value, from: $('#lvFrom').value, to: $('#lvTo').value, hours: $('#lvHours').value, reason: $('#lvReason').value }, '#lvBtn',
     () => { if ($('#lvTo').value < $('#lvFrom').value) return L.badInput; });
@@ -294,7 +298,7 @@ async function submit(action, data, btn, check) {
   if (bad) return showMsg(bad, 'bad');
   $(btn).disabled = true; showMsg(L.sending, 'info');
   const r = await api(action, data).catch((e) => ({ ok: false, message: e.message }));
-  if (r.ok) { me.requests = r.requests; render(); showMsg(L.sent(r.no), 'ok'); }
+  if (r.ok) { me.requests = r.requests; if (r.al !== undefined) me.al = r.al; render(); showMsg(L.sent(r.no), 'ok'); }
   else { $(btn).disabled = false; showMsg(errText(r), 'bad'); }
 }
 
@@ -323,7 +327,7 @@ function renderMine() {
 // 重新讀取自己的申請狀態與今日打卡(審核後狀態會變)
 async function refreshMe() {
   const r = await api('status').catch(() => null);
-  if (r && r.ok && r.state === 'approved') { me.requests = r.requests; me.today = r.today; if (tab === 'mine') renderMine(); }
+  if (r && r.ok && r.state === 'approved') { me.requests = r.requests; me.today = r.today; me.al = r.al; if (tab === 'mine') renderMine(); }
 }
 async function loadPending() {
   const r = await api('pending').catch(() => null);
@@ -413,7 +417,7 @@ async function start() {
 
 /* ===== 預覽模式(網址加 ?demo=1,不連 LINE、不存資料) ===== */
 const demo = {
-  me: { ok: true, state: 'approved', name: '王小明', id: '0001', lang: 'zh', supervisor: true, today: [{ type: 'in', time: '07:56' }], pendingCount: 2,
+  me: { ok: true, state: 'approved', name: '王小明', id: '0001', lang: 'zh', supervisor: true, al: { base: 7, asOf: '2026/11/30', used: 1.5, remain: 5.5 }, today: [{ type: 'in', time: '07:56' }], pendingCount: 2,
     requests: [{ kind: 'leave', no: 'LV2612-001', applied: '2026/12/10 09:12:00', empId: '0001', name: '王小明', leaveType: '事假', from: '2026/12/18', to: '2026/12/18', hours: 4, reason: '家裡有事', state: '核准', reviewer: '周文國', note: '' }] },
   pending: [
     { kind: 'ot', no: 'OT2612-003', applied: '2026/12/12 15:20:00', empId: '0007', name: 'SITI', date: '2026/12/12', start: '17:00', end: '19:00', content: '趕出貨,包裝 300 箱', state: '待審核' },

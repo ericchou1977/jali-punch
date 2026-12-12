@@ -16,12 +16,12 @@ const TZ = 'Asia/Taipei';
 const SHEET = { SET: '設定', EMP: '員工', LOG: '打卡紀錄', OT: '加班申請', LV: '請假申請', SLIP: '薪資單', PUB: '薪資單發布' };
 const SLIP_HEAD = ['月份', '編號', '姓名', '區塊', '順序', '項目_中', '項目_印尼', '項目_越南', '數值', '單位'];
 const HEAD = {
-  EMP: ['編號', '姓名', '部門', '語言', '角色', '固定休假日', 'LINE綁定ID', '狀態', '申請時間'],
+  EMP: ['編號', '姓名', '部門', '語言', '角色', '固定休假日', 'LINE綁定ID', '狀態', '申請時間', '特休剩餘(天)', '特休計算至'],
   LOG: ['時間', '員工編號', '員工姓名', '動作', '緯度', '經度', '距離(公尺)', '定位誤差(公尺)', '結果'],
   OT: ['單號', '申請時間', '員工編號', '員工姓名', '加班日期', '開始', '結束', '加班內容', '狀態', '審核人', '審核時間', '審核備註'],
   LV: ['單號', '申請時間', '員工編號', '員工姓名', '假別', '開始日期', '結束日期', '每日時數', '原因', '狀態', '審核人', '審核時間', '審核備註'],
 };
-const E = { id: 0, name: 1, dept: 2, lang: 3, role: 4, rest: 5, uid: 6, state: 7, applied: 8 };
+const E = { id: 0, name: 1, dept: 2, lang: 3, role: 4, rest: 5, uid: 6, state: 7, applied: 8, al: 9, alAsOf: 10 };
 const DEFAULT_SETTINGS = [
   ['工廠緯度', ''],
   ['工廠經度', ''],
@@ -145,11 +145,31 @@ function verifyIdToken_(idToken, channelId) {
 function sh_(name) { return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name); }
 function empRows_() {
   const sh = sh_(SHEET.EMP);
+  if (String(sh.getRange(1, E.al + 1).getValue()) === '') sh.getRange(1, E.al + 1, 1, 2).setValues([['特休剩餘(天)', '特休計算至']]).setFontWeight('bold').setBackground('#fde9d9');  // 舊表補欄位
   return sh.getDataRange().getValues().slice(1).map((r, i) => ({
     row: i + 2, id: String(r[E.id]).trim(), name: String(r[E.name]).trim(), dept: String(r[E.dept]).trim(),
     lang: String(r[E.lang]).trim(), role: String(r[E.role]).trim(), rest: String(r[E.rest] || '六,日'),
     uid: String(r[E.uid]).trim(), state: String(r[E.state]).trim(),
+    al: r[E.al] === '' || r[E.al] === undefined || r[E.al] === null || isNaN(Number(r[E.al])) ? null : Number(r[E.al]), alAsOf: normDate_(r[E.alAsOf]),
   })).filter((r) => r.id || r.name);
+}
+
+/* ---------- 特休剩餘 ----------
+ * 員工表「特休剩餘(天)」= 到「特休計算至」那天為止的剩餘天數(發布薪資單時自動更新,也可手動改)。
+ * 可用天數 = 剩餘 − 計算日之後已核准或待審核的特休(每 8 小時算 1 天,休假日不算)。 */
+function leaveDays_(emp, from, to, hours, after, cfg) {
+  let d = 0;
+  for (let t = new Date(from.replace(/\//g, '-') + 'T12:00:00+08:00'); ; t = new Date(t.getTime() + 86400000)) {
+    const ds = Utilities.formatDate(t, TZ, 'yyyy/MM/dd'); if (ds > to) break;
+    if ((!after || ds > after) && !isRestDay_(emp, ds, cfg)) d += hours / 8;
+  }
+  return d;
+}
+function alInfo_(emp, cfg) {
+  if (emp.al === null) return null;
+  const used = reqRows_(SHEET.LV).filter((r) => r.empId === emp.id && r.leaveType === '特休' && (r.state === '核准' || r.state === '待審核'))
+    .reduce((s, r) => s + leaveDays_(emp, r.from, r.to, r.hours, emp.alAsOf, cfg), 0);
+  return { base: emp.al, asOf: emp.alAsOf, used: Math.round(used * 100) / 100, remain: Math.round((emp.al - used) * 100) / 100 };
 }
 function me_(uid) { return empRows_().find((r) => r.uid === uid); }
 function approved_(uid) {
@@ -170,6 +190,7 @@ function status_(uid) {
     res.today = todayPunches_(emp.id);
     res.requests = myRequests_(emp.id);
     if (res.supervisor) res.pendingCount = pendingList_(uid, cfg).items.length;
+    res.al = alInfo_(emp, cfg);
   }
   return res;
 }
@@ -250,10 +271,15 @@ function requestLeave_(uid, req, cfg) {
   const reason = String(req.reason || '').trim().slice(0, 300);
   if (!type || !from || to < from) return { ok: false, code: 'bad_input' };
   return withLock_(() => {
+    if (type === '特休') {  // 超過剩餘特休就擋下
+      const al = alInfo_(emp, cfg);
+      const need = leaveDays_(emp, from, to, hours, '', cfg);
+      if (al && need > al.remain + 1e-9) return { ok: false, code: 'al_short', remain: al.remain, need };
+    }
     const no = nextNo_(SHEET.LV, 'LV');
     sh_(SHEET.LV).appendRow([no, now_(), "'" + emp.id, emp.name, type, "'" + from, "'" + to, hours, reason, '待審核', '', '', '']);
     notifyReviewers_(cfg, { kind: 'leave', empId: emp.id }, `【請假申請】${emp.name}\n${type} ${from}${to !== from ? '~' + to : ''} 每日 ${hours} 小時\n原因:${reason || '-'}\n請到 LINE 打卡頁「主管審核」處理。`, emp.id);
-    return { ok: true, no, requests: myRequests_(emp.id) };
+    return { ok: true, no, requests: myRequests_(emp.id), al: alInfo_(emp, cfg) };
   });
 }
 
@@ -547,6 +573,15 @@ function uploadSlips(rows) {
     const at = pubRows.findIndex((r, i) => i > 0 && ymOf_(r[0]) === ym);
     const rec = ["'" + ym, now_(), people, Session.getActiveUser().getEmail() || ''];
     if (at > 0) pb.getRange(at + 1, 1, 1, 4).setValues([rec]); else pb.appendRow(rec);
+    // 依薪資單的「剩餘特休天數」更新員工表的特休剩餘(只會用較新的月份覆蓋)
+    const [yy, mm] = ym.split('-').map(Number);
+    const asOf = Utilities.formatDate(new Date(yy, mm, 0, 12), TZ, 'yyyy/MM/dd');
+    const esh = sh_(SHEET.EMP);
+    let alUpd = 0;
+    empRows_().forEach((e) => {
+      const r = data.find((x) => (x[2] === e.name) && /剩餘特休|特休剩餘/.test(String(x[5])) && x[8] !== '' && !isNaN(Number(x[8])));
+      if (r && (!e.alAsOf || e.alAsOf <= asOf)) { esh.getRange(e.row, E.al + 1, 1, 2).setValues([[Number(r[8]), "'" + asOf]]); alUpd++; }
+    });
     // 通知有綁定 LINE 的員工(設定裡有填 Channel Access Token 才會發)
     const cfg = settings_(), [y, mo] = ym.split('-');
     const ids = new Set(data.map((r) => r[1])), names = new Set(data.map((r) => r[2]));
@@ -557,7 +592,7 @@ function uploadSlips(rows) {
     empRows_().filter((e) => e.uid && e.state === '核准' && (ids.has(e.id) || names.has(e.name))).forEach((e) => {
       if (cfg.token) { pushTo_(cfg, e.uid, msg[langCode_(e.lang)]); sent++; }
     });
-    return `已發布 ${ym} 薪資單,共 ${people} 人。` + (cfg.token ? `<br>已用 LINE 通知 ${sent} 位員工。` : '<br>(設定裡沒有填 LINE 訊息 Token,所以沒有發通知,員工打開打卡頁「薪資單」就看得到。)') + '<br>可以關閉這個視窗了。';
+    return `已發布 ${ym} 薪資單,共 ${people} 人。` + (alUpd ? `<br>已更新 ${alUpd} 人的特休剩餘天數。` : '') + (cfg.token ? `<br>已用 LINE 通知 ${sent} 位員工。` : '<br>(設定裡沒有填 LINE 訊息 Token,所以沒有發通知,員工打開打卡頁「薪資單」就看得到。)') + '<br>可以關閉這個視窗了。';
   });
 }
 
