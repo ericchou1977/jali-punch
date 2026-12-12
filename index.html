@@ -85,7 +85,7 @@ const T = {
     types: { 特休: '特休', 病假: '病假', 事假: '事假', 加班換休: '加班換休', 產假: '產假', 公假: '公假', 婚假: '婚假', 喪假: '喪假', 生理假: '生理假', 其他: '其他' },
     states: { 待審核: '待審核', 核准: '核准', 退回: '退回', 取消: '已取消' },
     cancel: '取消申請', approve: '核准', reject: '退回', noteQ: '退回原因(可空白)', noPending: '目前沒有待審核的申請',
-    noReq: '最近沒有申請紀錄', reviewer: '審核', h: '小時', error: '發生錯誤,請稍後再試:', reviewed: '已處理',
+    noReq: '最近沒有申請紀錄', watchT: '加班動態(只能查看)', reviewer: '審核', h: '小時', error: '發生錯誤,請稍後再試:', reviewed: '已處理',
   },
   id: {
     punch: 'Absen', ot: 'Lembur', leave: 'Cuti/Izin', mine: 'Pengajuan', review: 'Persetujuan',
@@ -104,7 +104,7 @@ const T = {
     types: { 特休: 'Cuti tahunan', 病假: 'Sakit', 事假: 'Izin pribadi', 加班換休: 'Ganti lembur', 產假: 'Melahirkan', 公假: 'Dinas', 婚假: 'Menikah', 喪假: 'Duka', 生理假: 'Haid', 其他: 'Lainnya' },
     states: { 待審核: 'Menunggu', 核准: 'Disetujui', 退回: 'Ditolak', 取消: 'Dibatalkan' },
     cancel: 'Batalkan', approve: 'Setujui', reject: 'Tolak', noteQ: 'Alasan ditolak (boleh kosong)', noPending: 'Tidak ada pengajuan',
-    noReq: 'Belum ada pengajuan', reviewer: 'Oleh', h: 'jam', error: 'Terjadi kesalahan, coba lagi: ', reviewed: 'Selesai',
+    noReq: 'Belum ada pengajuan', watchT: 'Daftar lembur (lihat saja)', reviewer: 'Oleh', h: 'jam', error: 'Terjadi kesalahan, coba lagi: ', reviewed: 'Selesai',
   },
   vi: {
     punch: 'Chấm công', ot: 'Tăng ca', leave: 'Xin nghỉ', mine: 'Đơn của tôi', review: 'Duyệt đơn',
@@ -123,14 +123,14 @@ const T = {
     types: { 特休: 'Phép năm', 病假: 'Nghỉ ốm', 事假: 'Việc riêng', 加班換休: 'Nghỉ bù tăng ca', 產假: 'Thai sản', 公假: 'Công vụ', 婚假: 'Kết hôn', 喪假: 'Tang', 生理假: 'Kinh nguyệt', 其他: 'Khác' },
     states: { 待審核: 'Chờ duyệt', 核准: 'Đã duyệt', 退回: 'Từ chối', 取消: 'Đã hủy' },
     cancel: 'Hủy đơn', approve: 'Duyệt', reject: 'Từ chối', noteQ: 'Lý do từ chối (có thể bỏ trống)', noPending: 'Không có đơn chờ duyệt',
-    noReq: 'Chưa có đơn nào', reviewer: 'Người duyệt', h: 'giờ', error: 'Có lỗi, hãy thử lại: ', reviewed: 'Đã xử lý',
+    noReq: 'Chưa có đơn nào', watchT: 'Danh sách tăng ca (chỉ xem)', reviewer: 'Người duyệt', h: 'giờ', error: 'Có lỗi, hãy thử lại: ', reviewed: 'Đã xử lý',
   },
 };
 const LEAVE_TYPES = ['特休', '病假', '事假', '加班換休', '公假', '婚假', '喪假', '產假', '生理假', '其他'];
 
 const DEMO = new URLSearchParams(location.search).has('demo');
 let lang = localStorage.getItem('punch_lang') || '';
-let me = null, tab = 'punch', pending = [], flash = null;
+let me = null, tab = 'punch', pending = [], watch = [], flash = null;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const t = () => T[lang || 'zh'];
@@ -291,7 +291,7 @@ function reqHtml(r, acts) {
   const L = t();
   const head = r.kind === 'ot' ? `${L.ot} · ${r.date.slice(5)} ${r.start}~${r.end}` : `${L.types[r.leaveType] || r.leaveType} · ${r.from.slice(5)}${r.to !== r.from ? '~' + r.to.slice(5) : ''} · ${r.hours}${L.h}`;
   return `<div class="req"><div class="top"><span>${head}</span><span class="st st-${esc(r.state)}">${L.states[r.state] || esc(r.state)}</span></div>
-    ${acts === 'review' ? `<div><b>${esc(r.name)}</b> <span class="small">${esc(r.empId)}</span></div>` : ''}
+    ${acts === 'review' || acts === 'watch' ? `<div><b>${esc(r.name)}</b> <span class="small">${esc(r.empId)}</span></div>` : ''}
     <div>${esc(r.kind === 'ot' ? r.content : r.reason)}</div>
     <div class="small">${esc(r.no)} · ${esc(r.applied.slice(5, 16))}${r.reviewer ? ` · ${L.reviewer}:${esc(r.reviewer)}` : ''}${r.note ? ` · ${esc(r.note)}` : ''}</div>
     ${acts === 'mine' && r.state === '待審核' ? `<button class="link" data-cancel="${esc(r.no)}">${L.cancel}</button>` : ''}
@@ -311,17 +311,18 @@ function renderMine() {
 
 async function loadPending() {
   const r = await api('pending').catch(() => null);
-  if (r && r.ok) { pending = r.items; me.pendingCount = pending.length; if (tab === 'review') render(); }
+  if (r && r.ok) { pending = r.items; watch = r.watch || []; me.pendingCount = pending.length; if (tab === 'review') render(); }
 }
 function renderReview() {
   const L = t();
-  $('#app').innerHTML = `<div class="card"><h3>${L.review}</h3><div id="msg"></div>${pending.map((r) => reqHtml(r, 'review')).join('') || `<div class="small">${L.noPending}</div>`}</div>`;
+  $('#app').innerHTML = `<div class="card"><h3>${L.review}</h3><div id="msg"></div>${pending.map((r) => reqHtml(r, 'review')).join('') || `<div class="small">${L.noPending}</div>`}</div>`
+    + (watch.length ? `<div class="card"><h3>${L.watchT}</h3>${watch.map((r) => reqHtml(r, 'watch')).join('')}</div>` : '');
   const go = async (no, approve) => {
     const note = approve ? '' : await askNote(no);
     if (note === null) return;
     showMsg(L.sending, 'info');
     const r = await api('review', { no, approve, note }).catch((e) => ({ ok: false, message: e.message }));
-    if (r.ok) { pending = r.items; me.pendingCount = pending.length; flash = { text: `${no} ${L.reviewed}`, kind: 'ok' }; render(); }
+    if (r.ok) { pending = r.items; watch = r.watch || watch; me.pendingCount = pending.length; flash = { text: `${no} ${L.reviewed}`, kind: 'ok' }; render(); }
     else showMsg(errText(r), 'bad');
   };
   document.querySelectorAll('[data-ok]').forEach((b) => (b.onclick = () => go(b.dataset.ok, true)));
@@ -373,7 +374,7 @@ async function demoApi(action, d) {
   const now = new Date(), hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
   if (action === 'status') return demo.me;
   if (action === 'punch') { demo.me.today.push({ type: d.type, time: hm }); return { ok: true, type: d.type, time: hm, dist: 35, today: demo.me.today }; }
-  if (action === 'pending') return { ok: true, items: demo.pending };
+  if (action === 'pending') return { ok: true, items: demo.pending, watch: [{ kind: 'ot', no: 'OT2612-002', applied: '2026/12/11 16:00:00', empId: '0005', name: '馬自達', date: '2026/12/11', start: '17:00', end: '20:00', content: '包裝', state: '核准', reviewer: '莊素女' }] };
   if (action === 'review') { demo.pending = demo.pending.filter((x) => x.no !== d.no); return { ok: true, items: demo.pending }; }
   if (action === 'cancel') { demo.me.requests.forEach((x) => x.no === d.no && (x.state = '取消')); return { ok: true, requests: demo.me.requests }; }
   if (action === 'requestOT' || action === 'requestLeave') {

@@ -33,6 +33,7 @@ const DEFAULT_SETTINGS = [
   ['國定假日(yyyy/MM/dd,逗號分隔)', ''],
   ['加班審核人(姓名,逗號分隔)', '莊素女'],
   ['請假審核人(姓名,逗號分隔,可審核自己)', '周文國'],
+  ['加班檢視人(只能看、不能審,姓名逗號分隔)', '周文國'],
 ];
 const LEAVE_TYPES = ['特休', '病假', '事假', '加班換休', '公假', '婚假', '喪假', '產假', '生理假', '其他'];
 
@@ -82,7 +83,7 @@ function settings_() {
     dupMin: Number(m['重複打卡間隔']) || 1,
     countUnapprovedOT: String(m['未核准加班是否計入'] || '否').trim() === '是',
     endTime: normHM_(m['下班時間']) || '17:00',
-    otApprovers: names(m['加班審核人']), leaveApprovers: names(m['請假審核人']),
+    otApprovers: names(m['加班審核人']), leaveApprovers: names(m['請假審核人']), otViewers: names(m['加班檢視人']),
     holidays: new Set(String(m['國定假日'] || '').split(/[,,\s]+/).map(normDate_).filter(Boolean)),
   };
 }
@@ -279,7 +280,7 @@ function myRequests_(id) {
 }
 
 // 誰可以審核:加班 = 加班審核人(不能審自己;加班審核人自己的加班由其他主管審),請假 = 請假審核人(可審自己)
-function isReviewer_(m, cfg) { return m.role === '主管' || cfg.otApprovers.includes(m.name) || cfg.leaveApprovers.includes(m.name); }
+function isReviewer_(m, cfg) { return m.role === '主管' || cfg.otApprovers.includes(m.name) || cfg.leaveApprovers.includes(m.name) || cfg.otViewers.includes(m.name); }
 function canReview_(m, r, cfg, emps) {
   if (!m || m.state !== '核准') return false;
   if (r.kind === 'leave') return cfg.leaveApprovers.length ? cfg.leaveApprovers.includes(m.name) : (m.role === '主管' && r.empId !== m.id);
@@ -297,8 +298,17 @@ function pendingList_(uid, cfg) {
   const items = reqRows_(SHEET.OT).concat(reqRows_(SHEET.LV))
     .filter((r) => r.state === '待審核' && canReview_(m, r, cfg, emps))
     .sort((a, b) => (a.applied > b.applied ? 1 : -1))
-    .map(({ row, ...r }) => r);
-  return { ok: true, items };
+    .map(({ row, ...r }) => ({ ...r, canAct: true }));
+  // 加班檢視人:看得到所有待審核的加班,以及近 14 天審核過的加班(只能看)
+  const watch = [];
+  if (cfg.otViewers.includes(m.name)) {
+    const cut = Utilities.formatDate(new Date(Date.now() - 14 * 86400000), TZ, 'yyyy/MM/dd');
+    const have = new Set(items.map((r) => r.no));
+    reqRows_(SHEET.OT).filter((r) => !have.has(r.no) && r.state !== '取消' && (r.state === '待審核' || r.date >= cut))
+      .sort((a, b) => (b.date + b.applied > a.date + a.applied ? 1 : -1))
+      .forEach(({ row, ...r }) => watch.push({ ...r, canAct: false }));
+  }
+  return { ok: true, items, watch };
 }
 
 function review_(uid, req, cfg) {
@@ -313,7 +323,8 @@ function review_(uid, req, cfg) {
     f.sh.getRange(f.row, f.stateCol, 1, 4).setValues([[ok ? '核准' : '退回', m.name, now_(), note]]);
     const target = empRows_().find((r) => r.id === f.empId);
     if (target) pushTo_(cfg, target.uid, `您的${f.kind === 'ot' ? '加班' : '請假'}申請 ${f.no} 已${ok ? '核准' : '退回'}(${m.name})${note ? '\n備註:' + note : ''}`);
-    return { ok: true, items: pendingList_(uid, cfg).items };
+    const pl = pendingList_(uid, cfg);
+    return { ok: true, items: pl.items, watch: pl.watch };
   });
 }
 
