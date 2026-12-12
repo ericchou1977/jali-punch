@@ -33,6 +33,7 @@ const DEFAULT_SETTINGS = [
   ['下班時間', '17:00'],
   ['國定假日(yyyy/MM/dd,逗號分隔)', ''],
   ['加班審核人(姓名,逗號分隔)', '莊素女'],
+  ['請假初審人(姓名,逗號分隔;空白=不用初審)', '莊素女'],
   ['請假審核人(姓名,逗號分隔,可審核自己)', '周文國'],
   ['加班檢視人(只能看、不能審,姓名逗號分隔)', '周文國'],
 ];
@@ -66,7 +67,7 @@ function setupSheets() {
   });
   make(SHEET.LOG, HEAD.LOG);
   make(SHEET.OT, HEAD.OT, (sh) => sh.getRange('I2:I2000').setDataValidation(list(['待審核', '核准', '退回', '取消'])));
-  make(SHEET.LV, HEAD.LV, (sh) => sh.getRange('J2:J2000').setDataValidation(list(['待審核', '核准', '退回', '取消'])));
+  make(SHEET.LV, HEAD.LV, (sh) => sh.getRange('J2:J2000').setDataValidation(list(['待審核', '初審通過', '核准', '退回', '取消'])));
   const def = ss.getSheetByName('工作表1') || ss.getSheetByName('Sheet1');
   if (def && ss.getSheets().length > 1) ss.deleteSheet(def);
   try { SpreadsheetApp.getUi().alert('工作表已建立。\n1. 到「設定」填入工廠經緯度與 LINE Login Channel ID。\n2. 到「員工」填入編號、姓名、部門、語言、角色(主管/員工)。'); } catch (e) { Logger.log('工作表已建立'); }
@@ -87,7 +88,7 @@ function settings_() {
     dupMin: Number(m['重複打卡間隔']) || 1,
     countUnapprovedOT: String(m['未核准加班是否計入'] || '否').trim() === '是',
     endTime: normHM_(m['下班時間']) || '17:00',
-    otApprovers: names(m['加班審核人']), leaveApprovers: names(m['請假審核人']), otViewers: names(m['加班檢視人']),
+    otApprovers: names(m['加班審核人']), leaveApprovers: names(m['請假審核人']), leaveFirst: names(m['請假初審人']), otViewers: names(m['加班檢視人']),
     holidays: new Set(String(m['國定假日'] || '').split(/[,,\s]+/).map(normDate_).filter(Boolean)),
   };
 }
@@ -167,7 +168,7 @@ function leaveDays_(emp, from, to, hours, after, cfg) {
 }
 function alInfo_(emp, cfg) {
   if (emp.al === null) return null;
-  const used = reqRows_(SHEET.LV).filter((r) => r.empId === emp.id && r.leaveType === '特休' && (r.state === '核准' || r.state === '待審核'))
+  const used = reqRows_(SHEET.LV).filter((r) => r.empId === emp.id && r.leaveType === '特休' && (r.state === '核准' || r.state === '待審核' || r.state === '初審通過'))
     .reduce((s, r) => s + leaveDays_(emp, r.from, r.to, r.hours, emp.alAsOf, cfg), 0);
   return { base: emp.al, asOf: emp.alAsOf, used: Math.round(used * 100) / 100, remain: Math.round((emp.al - used) * 100) / 100 };
 }
@@ -289,7 +290,7 @@ function cancel_(uid, req) {
   return withLock_(() => {
     const f = findReq_(req.no);
     if (!f || f.empId !== emp.id) return { ok: false, code: 'not_found' };
-    if (f.state !== '待審核') return { ok: false, code: 'already_reviewed' };
+    if (f.state !== '待審核' && f.state !== '初審通過') return { ok: false, code: 'already_reviewed' };
     f.sh.getRange(f.row, f.stateCol).setValue('取消');
     return { ok: true, requests: myRequests_(emp.id) };
   });
@@ -311,10 +312,22 @@ function myRequests_(id) {
 }
 
 // 誰可以審核:加班 = 加班審核人(不能審自己;加班審核人自己的加班由其他主管審),請假 = 請假審核人(可審自己)
-function isReviewer_(m, cfg) { return m.role === '主管' || cfg.otApprovers.includes(m.name) || cfg.leaveApprovers.includes(m.name) || cfg.otViewers.includes(m.name); }
+// 請假兩關:請假初審人先同意(狀態變「初審通過」),再由請假審核人核准。
+// 請假審核人自己的請假、初審人自己的請假,都直接給請假審核人審。
+function isReviewer_(m, cfg) { return m.role === '主管' || cfg.otApprovers.includes(m.name) || cfg.leaveApprovers.includes(m.name) || cfg.leaveFirst.includes(m.name) || cfg.otViewers.includes(m.name); }
+function leaveStage_(r, cfg, emps) {
+  if (r.state === '初審通過') return 2;
+  const requester = emps.find((e) => e.id === r.empId);
+  const rn = requester ? requester.name : '';
+  if (!cfg.leaveFirst.length || cfg.leaveApprovers.includes(rn) || cfg.leaveFirst.includes(rn)) return 2;
+  return 1;
+}
 function canReview_(m, r, cfg, emps) {
   if (!m || m.state !== '核准') return false;
-  if (r.kind === 'leave') return cfg.leaveApprovers.length ? cfg.leaveApprovers.includes(m.name) : (m.role === '主管' && r.empId !== m.id);
+  if (r.kind === 'leave') {
+    if (leaveStage_(r, cfg, emps) === 1) return cfg.leaveFirst.includes(m.name) && r.empId !== m.id;
+    return cfg.leaveApprovers.length ? cfg.leaveApprovers.includes(m.name) : (m.role === '主管' && r.empId !== m.id);
+  }
   if (r.empId === m.id) return false;
   if (cfg.otApprovers.includes(m.name)) return true;
   const requester = emps.find((e) => e.id === r.empId);
@@ -327,7 +340,7 @@ function pendingList_(uid, cfg) {
   if (!m || m.state !== '核准' || !isReviewer_(m, cfg)) return { ok: false, code: 'not_supervisor', items: [] };
   const emps = empRows_();
   const items = reqRows_(SHEET.OT).concat(reqRows_(SHEET.LV))
-    .filter((r) => r.state === '待審核' && canReview_(m, r, cfg, emps))
+    .filter((r) => (r.state === '待審核' || r.state === '初審通過') && canReview_(m, r, cfg, emps))
     .sort((a, b) => (a.applied > b.applied ? 1 : -1))
     .map(({ row, ...r }) => ({ ...r, canAct: true }));
   // 加班檢視人:看得到所有待審核的加班,以及近 14 天審核過的加班(只能看)
@@ -349,10 +362,19 @@ function review_(uid, req, cfg) {
     const f = findReq_(req.no);
     if (!f) return { ok: false, code: 'not_found' };
     if (!canReview_(m, f, cfg, empRows_())) return { ok: false, code: 'not_supervisor' };
-    if (f.state !== '待審核') return { ok: false, code: 'already_reviewed' };
+    if (f.state !== '待審核' && f.state !== '初審通過') return { ok: false, code: 'already_reviewed' };
     const ok = !!req.approve, note = String(req.note || '').trim().slice(0, 200);
-    f.sh.getRange(f.row, f.stateCol, 1, 4).setValues([[ok ? '核准' : '退回', m.name, now_(), note]]);
-    const target = empRows_().find((r) => r.id === f.empId);
+    const emps = empRows_(), target = emps.find((r) => r.id === f.empId);
+    if (f.kind === 'leave' && ok && leaveStage_(f, cfg, emps) === 1) {  // 初審同意 → 轉給請假審核人
+      f.sh.getRange(f.row, f.stateCol, 1, 4).setValues([['初審通過', m.name, now_(), note]]);
+      const nf = { ...f, state: '初審通過' };
+      notifyReviewers_(cfg, nf, `【請假待核准】${f.name}\n${f.leaveType} ${f.from}${f.to !== f.from ? '~' + f.to : ''} 每日 ${f.hours} 小時\n原因:${f.reason || '-'}\n${m.name} 已初審同意${note ? '(' + note + ')' : ''},請到 LINE 打卡頁「主管審核」核准。`);
+      if (target) pushTo_(cfg, target.uid, `您的請假申請 ${f.no} 已由${m.name}初審同意,等待最後核准。`);
+      const pl0 = pendingList_(uid, cfg);
+      return { ok: true, items: pl0.items, watch: pl0.watch };
+    }
+    const who = f.state === '初審通過' && f.reviewer ? f.reviewer + '→' + m.name : m.name;
+    f.sh.getRange(f.row, f.stateCol, 1, 4).setValues([[ok ? '核准' : '退回', who, now_(), note]]);
     if (target) pushTo_(cfg, target.uid, `您的${f.kind === 'ot' ? '加班' : '請假'}申請 ${f.no} 已${ok ? '核准' : '退回'}(${m.name})${note ? '\n備註:' + note : ''}`);
     const pl = pendingList_(uid, cfg);
     return { ok: true, items: pl.items, watch: pl.watch };

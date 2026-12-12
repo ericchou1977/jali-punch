@@ -42,7 +42,7 @@
   .req { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 14px; }
   .req .top { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 4px; }
   .st { font-size: 12px; padding: 2px 8px; border-radius: 10px; }
-  .st-待審核 { background: #fff1d6; color: #8a5a00; } .st-核准 { background: #e2f4e8; color: #1f6e3f; }
+  .st-待審核, .st-初審通過 { background: #fff1d6; color: #8a5a00; } .st-核准 { background: #e2f4e8; color: #1f6e3f; }
   .st-退回 { background: #fde3e3; color: #a32f2f; } .st-取消 { background: #eee; color: #777; }
   .req .acts { display: flex; gap: 8px; margin-top: 8px; }
   .req .acts button { flex: 1; border: 0; border-radius: 8px; padding: 9px; font-size: 15px; color: #fff; }
@@ -91,7 +91,7 @@ const T = {
     submit: '送出申請', sent: (n) => `已送出,單號 ${n},等候主管核准。`,
     lvType: '假別', from: '開始日期', to: '結束日期', hours: '每天時數', reason: '原因',
     types: { 特休: '特休', 病假: '病假', 事假: '事假', 加班換休: '加班換休', 產假: '產假', 公假: '公假', 婚假: '婚假', 喪假: '喪假', 生理假: '生理假', 其他: '其他' },
-    states: { 待審核: '待審核', 核准: '核准', 退回: '退回', 取消: '已取消' },
+    states: { 待審核: '待審核', 初審通過: '初審通過,待核准', 核准: '核准', 退回: '退回', 取消: '已取消' },
     cancel: '取消申請', approve: '核准', reject: '退回', noteQ: '退回原因(可空白)', noPending: '目前沒有待審核的申請',
     noReq: '最近沒有申請紀錄', watchT: '加班動態(只能查看)', alRemain: '特休剩餘', alNote: (d) => `(計算至 ${d},已扣除申請中的特休)`, alShort: (r, n) => `特休剩餘 ${r} 天,這次申請需要 ${n} 天,不夠喔。`, dayU: '天', reviewer: '審核', h: '小時', error: '發生錯誤,請稍後再試:', reviewed: '已處理',
   },
@@ -111,7 +111,7 @@ const T = {
     submit: 'Kirim', sent: (n) => `Terkirim, nomor ${n}. Menunggu persetujuan atasan.`,
     lvType: 'Jenis cuti', from: 'Tanggal mulai', to: 'Tanggal selesai', hours: 'Jam per hari', reason: 'Alasan',
     types: { 特休: 'Cuti tahunan', 病假: 'Sakit', 事假: 'Izin pribadi', 加班換休: 'Ganti lembur', 產假: 'Melahirkan', 公假: 'Dinas', 婚假: 'Menikah', 喪假: 'Duka', 生理假: 'Haid', 其他: 'Lainnya' },
-    states: { 待審核: 'Menunggu', 核准: 'Disetujui', 退回: 'Ditolak', 取消: 'Dibatalkan' },
+    states: { 待審核: 'Menunggu', 初審通過: 'Lolos tahap 1, menunggu', 核准: 'Disetujui', 退回: 'Ditolak', 取消: 'Dibatalkan' },
     cancel: 'Batalkan', approve: 'Setujui', reject: 'Tolak', noteQ: 'Alasan ditolak (boleh kosong)', noPending: 'Tidak ada pengajuan',
     noReq: 'Belum ada pengajuan', watchT: 'Daftar lembur (lihat saja)', alRemain: 'Sisa cuti tahunan', alNote: (d) => `(per ${d}, sudah dikurangi pengajuan)`, alShort: (r, n) => `Sisa cuti tahunan ${r} hari, pengajuan ini butuh ${n} hari. Tidak cukup.`, dayU: 'hari', reviewer: 'Oleh', h: 'jam', error: 'Terjadi kesalahan, coba lagi: ', reviewed: 'Selesai',
   },
@@ -131,7 +131,7 @@ const T = {
     submit: 'Gửi đơn', sent: (n) => `Đã gửi, số ${n}. Chờ quản lý duyệt.`,
     lvType: 'Loại nghỉ', from: 'Từ ngày', to: 'Đến ngày', hours: 'Số giờ mỗi ngày', reason: 'Lý do',
     types: { 特休: 'Phép năm', 病假: 'Nghỉ ốm', 事假: 'Việc riêng', 加班換休: 'Nghỉ bù tăng ca', 產假: 'Thai sản', 公假: 'Công vụ', 婚假: 'Kết hôn', 喪假: 'Tang', 生理假: 'Kinh nguyệt', 其他: 'Khác' },
-    states: { 待審核: 'Chờ duyệt', 核准: 'Đã duyệt', 退回: 'Từ chối', 取消: 'Đã hủy' },
+    states: { 待審核: 'Chờ duyệt', 初審通過: 'Đã duyệt bước 1, chờ duyệt', 核准: 'Đã duyệt', 退回: 'Từ chối', 取消: 'Đã hủy' },
     cancel: 'Hủy đơn', approve: 'Duyệt', reject: 'Từ chối', noteQ: 'Lý do từ chối (có thể bỏ trống)', noPending: 'Không có đơn chờ duyệt',
     noReq: 'Chưa có đơn nào', watchT: 'Danh sách tăng ca (chỉ xem)', alRemain: 'Phép năm còn lại', alNote: (d) => `(tính đến ${d}, đã trừ đơn đang xin)`, alShort: (r, n) => `Phép năm còn ${r} ngày, đơn này cần ${n} ngày. Không đủ.`, dayU: 'ngày', reviewer: 'Người duyệt', h: 'giờ', error: 'Có lỗi, hãy thử lại: ', reviewed: 'Đã xử lý',
   },
@@ -309,7 +309,7 @@ function reqHtml(r, acts) {
     ${acts === 'review' || acts === 'watch' ? `<div><b>${esc(r.name)}</b> <span class="small">${esc(r.empId)}</span></div>` : ''}
     <div>${esc(r.kind === 'ot' ? r.content : r.reason)}</div>
     <div class="small">${esc(r.no)} · ${esc(r.applied.slice(5, 16))}${r.reviewer ? ` · ${L.reviewer}:${esc(r.reviewer)}` : ''}${r.note ? ` · ${esc(r.note)}` : ''}</div>
-    ${acts === 'mine' && r.state === '待審核' ? `<button class="link" data-cancel="${esc(r.no)}">${L.cancel}</button>` : ''}
+    ${acts === 'mine' && (r.state === '待審核' || r.state === '初審通過') ? `<button class="link" data-cancel="${esc(r.no)}">${L.cancel}</button>` : ''}
     ${acts === 'review' ? `<div class="acts"><button style="background:var(--ok)" data-ok="${esc(r.no)}">${L.approve}</button><button style="background:var(--bad)" data-no="${esc(r.no)}">${L.reject}</button></div>` : ''}
   </div>`;
 }
