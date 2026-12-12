@@ -62,7 +62,7 @@ function setupSheets() {
   make(SHEET.LV, HEAD.LV, (sh) => sh.getRange('J2:J2000').setDataValidation(list(['待審核', '核准', '退回', '取消'])));
   const def = ss.getSheetByName('工作表1') || ss.getSheetByName('Sheet1');
   if (def && ss.getSheets().length > 1) ss.deleteSheet(def);
-  SpreadsheetApp.getUi().alert('工作表已建立。\n1. 到「設定」填入工廠經緯度與 LINE Login Channel ID。\n2. 到「員工」填入編號、姓名、部門、語言、角色(主管/員工)。');
+  try { SpreadsheetApp.getUi().alert('工作表已建立。\n1. 到「設定」填入工廠經緯度與 LINE Login Channel ID。\n2. 到「員工」填入編號、姓名、部門、語言、角色(主管/員工)。'); } catch (e) { Logger.log('工作表已建立'); }
 }
 
 function settings_() {
