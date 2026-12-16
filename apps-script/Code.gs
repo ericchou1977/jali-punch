@@ -138,6 +138,7 @@ function handle_(text) {
       slips: () => mySlips_(uid, req),
       requestFix: () => requestFix_(uid, req, cfg),
       attendance: () => attendance_(uid, req, cfg),
+      teamDay: () => teamDay_(uid, req, cfg),
     };
     out = A[req.action] ? A[req.action]() : { ok: false, code: 'bad_action' };
   } catch (err) {
@@ -711,7 +712,13 @@ function requestFix_(uid, req, cfg) {
 
 /* ---------- 我的出勤:某月每天的上下班、補卡、請假、核准加班 ---------- */
 function attendance_(uid, req, cfg) {
-  const { emp, err } = approved_(uid); if (err) return err;
+  const { emp: me, err } = approved_(uid); if (err) return err;
+  let emp = me;
+  if (req.empId && req.empId !== me.id) {  // 主管查看某位員工
+    if (!isReviewer_(me, cfg)) return { ok: false, code: 'not_supervisor' };
+    emp = empRows_().find((e) => e.id === String(req.empId));
+    if (!emp) return { ok: false, code: 'not_found' };
+  }
   const now = now_(), today = now.slice(0, 10), curYm = now.slice(0, 7);
   const months = [0, 1, 2].map((k) => { const d = new Date(+curYm.slice(0, 4), +curYm.slice(5, 7) - 1 - k, 15); return Utilities.formatDate(d, TZ, 'yyyy/MM'); });
   const ym = months.includes(String(req.month || '').replace('-', '/')) ? String(req.month).replace('-', '/') : curYm;
@@ -748,7 +755,7 @@ function attendance_(uid, req, cfg) {
     d.wd = '日一二三四五六'[new Date(ds.replace(/\//g, '-') + 'T12:00:00+08:00').getDay()];
     list.push(d);
   }
-  return { ok: true, month: ym, months, days: list.reverse() };
+  return { ok: true, month: ym, months, days: list.reverse(), empId: emp.id, name: emp.name };
 }
 
 /* ---------- 公告:今天在開始~結束日期內的公告,印尼/越南文空白會自動翻譯並存回 ---------- */
@@ -837,3 +844,33 @@ function dayStatus_(emps, ds, cfg) {
 }
 function hm_() { return now_().slice(11, 16); }
 function toMin_(hm) { return +hm.slice(0, 2) * 60 + +hm.slice(3, 5); }
+
+
+/* ---------- 主管:某一天全部員工的出勤 ---------- */
+function teamDay_(uid, req, cfg) {
+  const { emp: me, err } = approved_(uid); if (err) return err;
+  if (!isReviewer_(me, cfg)) return { ok: false, code: 'not_supervisor' };
+  const today = now_().slice(0, 10);
+  let ds = normDate_(req.date) || today; if (ds > today) ds = today;
+  const emps = empRows_().filter((e) => e.state !== '停用');
+  const rows = {};
+  emps.forEach((e) => (rows[e.id] = { empId: e.id, name: e.name, dept: e.dept, rest: isRestDay_(e, ds, cfg), in: '', out: '', fixIn: null, fixOut: null, leave: [], ot: [] }));
+  const log = sh_(SHEET.LOG), n = log.getLastRow();
+  if (n >= 2) log.getRange(2, 1, n - 1, 9).getValues().forEach((r) => {
+    const x = rows[String(r[1])]; if (!x || r[8] !== '成功') return;
+    const t = fmtTime_(r[0]); if (t.slice(0, 10) !== ds) return;
+    const hm = t.slice(11, 16);
+    if (r[3] === '上班') { if (!x.in || hm < x.in) x.in = hm; } else if (!x.out || hm > x.out) x.out = hm;
+  });
+  reqRows_(SHEET.FIX).forEach((r) => { const x = rows[r.empId]; if (x && r.date === ds && (r.state === '核准' || r.state === '待審核')) x[r.action === 'in' ? 'fixIn' : 'fixOut'] = { time: r.time, state: r.state }; });
+  reqRows_(SHEET.OT).forEach((r) => { const x = rows[r.empId]; if (x && r.date === ds && r.state === '核准') x.ot.push(r.start + '~' + r.end); });
+  reqRows_(SHEET.LV).forEach((r) => { const x = rows[r.empId]; if (x && ['核准', '待審核', '初審通過'].includes(r.state) && r.from <= ds && ds <= r.to && !x.rest) x.leave.push({ type: r.leaveType, hours: r.hours, state: r.state }); });
+  const hm = now_().slice(11, 16);
+  Object.values(rows).forEach((x) => {
+    const leaveH = x.leave.reduce((a, l) => a + l.hours, 0);
+    const chk = !x.rest && leaveH < 8 && ds >= cfg.remindFrom;
+    x.missIn = chk && !x.in && !x.fixIn && (ds < today || hm > '09:00');
+    x.missOut = chk && !x.out && !x.fixOut && ds < today;
+  });
+  return { ok: true, date: ds, holiday: cfg.holidays.has(ds), list: Object.values(rows) };
+}
