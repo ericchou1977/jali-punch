@@ -517,7 +517,7 @@ function renderTeam() {
     else if (none && x.rest) main = `<span class="small" style="font-size:14px">${esc(hol || L.restDay)}</span>`;
     else main = `${inT || (x.missIn ? `<span class="miss">${L.missIn}</span>` : '—')} ~ ${outT || (x.missOut ? `<span class="miss">${L.missOut}</span>` : '—')}`;
     const extra = [!none && x.rest ? (hol || L.restDay) : '', ...(none ? [] : x.leave.map(lvTxt)), ...x.ot.map((o) => `${L.otTag} ${o}`)].filter(Boolean).join(' · ');
-    return `<div class="d"><div class="top"><button class="link dt" style="font-size:15px;font-weight:bold" data-emp="${esc(x.empId)}">${esc(x.name)}</button><span class="tm">${main}</span></div>${extra ? `<div class="small">${esc(extra)}</div>` : ''}</div>`;
+    return `<div class="d"><div class="top"><button class="link dt" style="font-size:15px;font-weight:bold;color:#333;text-decoration:none" data-emp="${esc(x.empId)}"><span style="font-weight:normal;color:#888;font-variant-numeric:tabular-nums">${esc(x.empId)}</span> ${esc(x.name)}</button><span class="tm">${main}</span></div>${extra ? `<div class="small">${esc(extra)}</div>` : ''}</div>`;
   }).join('');
   $('#app').innerHTML = `<div class="card att"><h3>${L.team}</h3>
     <label>${L.teamPick}</label><input type="date" id="tDate" value="${ds.replace(/\//g, '-')}" max="${todayStr()}">
