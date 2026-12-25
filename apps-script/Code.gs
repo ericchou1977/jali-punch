@@ -47,7 +47,7 @@ const DEFAULT_SETTINGS = [
   ['上班時間(晚於此時間算遲到)', '08:00'],
   ['今日出勤摘要時間(空白=不發)', '09:30'],
   ['今日出勤摘要通知(姓名,逗號分隔)', '莊素女,周文國'],
-  ['出勤統計排除(姓名,逗號分隔;不列入摘要、缺卡清單、忘打卡提醒)', '周文國'],
+  ['出勤統計排除(姓名,逗號分隔;不列入摘要、缺卡清單、忘打卡提醒、員工出勤)', '周文國'],
 ];
 const LEAVE_TYPES = ['特休', '病假', '事假', '加班換休', '公假', '婚假', '喪假', '產假', '生理假', '其他'];
 
@@ -860,7 +860,7 @@ function teamDay_(uid, req, cfg) {
   if (!isReviewer_(me, cfg)) return { ok: false, code: 'not_supervisor' };
   const today = now_().slice(0, 10);
   let ds = normDate_(req.date) || today; if (ds > today) ds = today;
-  const emps = empRows_().filter((e) => e.state !== '停用');
+  const emps = empRows_().filter((e) => e.state !== '停用' && !cfg.statExclude.includes(e.name));
   const rows = {};
   emps.forEach((e) => (rows[e.id] = { empId: e.id, name: e.name, dept: e.dept, rest: isRestDay_(e, ds, cfg), in: '', out: '', fixIn: null, fixOut: null, leave: [], ot: [] }));
   const log = sh_(SHEET.LOG), n = log.getLastRow();
