@@ -44,6 +44,9 @@ const DEFAULT_SETTINGS = [
   ['下班未打卡提醒時間(空白=不提醒)', '21:00'],
   ['每日缺卡清單時間(空白=不發)', '09:00'],
   ['缺卡清單通知(姓名,逗號分隔)', '莊素女'],
+  ['上班時間(晚於此時間算遲到)', '08:00'],
+  ['今日出勤摘要時間(空白=不發)', '09:30'],
+  ['今日出勤摘要通知(姓名,逗號分隔)', '莊素女,周文國'],
 ];
 const LEAVE_TYPES = ['特休', '病假', '事假', '加班換休', '公假', '婚假', '喪假', '產假', '生理假', '其他'];
 
@@ -58,6 +61,7 @@ function onOpen() {
     .addSeparator()
     .addItem('開啟忘打卡提醒', 'installReminders')
     .addItem('關閉忘打卡提醒', 'removeReminders')
+    .addItem('立即發送今日出勤摘要(測試)', 'sendSummaryNow')
     .addToUi();
 }
 
@@ -103,6 +107,7 @@ function settings_() {
     otApprovers: names(m['加班審核人']), leaveApprovers: names(m['請假審核人']), leaveFirst: names(m['請假初審人']), otViewers: names(m['加班檢視人']),
     fixApprovers: names(m['補卡審核人']), remindFrom: normDate_(m['忘打卡提醒開始日']) || '2027/01/01',
     remindIn: normHM_(m['上班未打卡提醒時間']), remindOut: normHM_(m['下班未打卡提醒時間']), digestAt: normHM_(m['每日缺卡清單時間']), digestTo: names(m['缺卡清單通知']),
+    startTime: normHM_(m['上班時間']) || '08:00', summaryAt: normHM_(m['今日出勤摘要時間']), summaryTo: names(m['今日出勤摘要通知']),
     holidays: new Set(String(m['國定假日'] || '').split(/[,,\s]+/).map(normDate_).filter(Boolean)),
   };
 }
@@ -810,6 +815,7 @@ function reminderTick() {
     const st = dayStatus_(emps, today, cfg);
     emps.forEach((e) => { const x = st[e.id]; if (e.uid && x.in && !x.out) pushTo_(cfg, e.uid, msg.out[langCode_(e.lang)]); });
   });
+  once('summary', cfg.summaryAt, () => sendSummary_(cfg, today));
   once('digest', cfg.digestAt, () => {
     const y = Utilities.formatDate(new Date(Date.now() - 86400000), TZ, 'yyyy/MM/dd');
     if (y < cfg.remindFrom) return;
@@ -828,16 +834,17 @@ function reminderTick() {
 // 某天每個人:要不要上班(非休假日、沒有整天請假)、有沒有上班/下班卡(含核准或待審的補卡)
 function dayStatus_(emps, ds, cfg) {
   const st = {};
-  emps.forEach((e) => (st[e.id] = { work: !isRestDay_(e, ds, cfg), in: false, out: false, leaveH: 0 }));
+  emps.forEach((e) => (st[e.id] = { work: !isRestDay_(e, ds, cfg), rest: isRestDay_(e, ds, cfg), in: false, out: false, inAt: '', leaveH: 0 }));
   const log = sh_(SHEET.LOG), n = log.getLastRow();
   if (n >= 2) {
     const from = Math.max(2, n - 1500);
     log.getRange(from, 1, n - from + 1, 9).getValues().forEach((r) => {
       const x = st[String(r[1])]; if (!x || r[8] !== '成功' || fmtTime_(r[0]).slice(0, 10) !== ds) return;
-      if (r[3] === '上班') x.in = true; else x.out = true;
+      const hm = fmtTime_(r[0]).slice(11, 16);
+      if (r[3] === '上班') { x.in = true; if (!x.inAt || hm < x.inAt) x.inAt = hm; } else x.out = true;
     });
   }
-  reqRows_(SHEET.FIX).forEach((r) => { const x = st[r.empId]; if (x && r.date === ds && (r.state === '核准' || r.state === '待審核')) x[r.action] = true; });
+  reqRows_(SHEET.FIX).forEach((r) => { const x = st[r.empId]; if (x && r.date === ds && (r.state === '核准' || r.state === '待審核')) { x[r.action] = true; if (r.action === 'in' && (!x.inAt || r.time < x.inAt)) x.inAt = r.time; } });
   reqRows_(SHEET.LV).forEach((r) => { const x = st[r.empId]; if (x && ['核准', '待審核', '初審通過'].includes(r.state) && r.from <= ds && ds <= r.to) x.leaveH += r.hours; });
   Object.values(st).forEach((x) => { if (x.leaveH >= 8) x.work = false; });
   return st;
@@ -873,4 +880,61 @@ function teamDay_(uid, req, cfg) {
     x.missOut = chk && !x.out && !x.fixOut && ds < today;
   });
   return { ok: true, date: ds, holiday: cfg.holidays.has(ds), list: Object.values(rows) };
+}
+
+
+/* ---------- 今日出勤摘要(每天固定時間發給主管,LINE 卡片) ---------- */
+function sendSummaryNow() {
+  const cfg = settings_();
+  if (!cfg.token) return SpreadsheetApp.getUi().alert('設定裡沒有 LINE 訊息 Token,無法發送。');
+  const n = sendSummary_(cfg, now_().slice(0, 10), true);
+  SpreadsheetApp.getUi().alert(n ? `已發送給 ${n} 位主管。` : '沒有發送:「今日出勤摘要通知」裡的人還沒綁定 LINE。');
+}
+function summaryData_(cfg, ds) {
+  const emps = empRows_().filter((e) => e.state === '核准' || e.state === '待核准');
+  const st = dayStatus_(emps, ds, cfg);
+  const expected = [], arrived = [], late = [], absent = [], leave = [];
+  emps.forEach((e) => {
+    const x = st[e.id];
+    if (!x.rest && x.leaveH > 0) leave.push(`${e.name}(${x.leaveH >= 8 ? '整天' : x.leaveH + 'h'})`);
+    if (x.work) expected.push(e.name);
+    if (x.in) { arrived.push(e.name); if (x.work && x.inAt > cfg.startTime) late.push(`${e.name} ${x.inAt}`); }
+    else if (x.work) absent.push(e.name);
+  });
+  return { expected, arrived, late, absent, leave };
+}
+function sendSummary_(cfg, ds, force) {
+  const d = summaryData_(cfg, ds);
+  if (!force && !d.expected.length) return 0;  // 全廠休假日不發
+  const wd = '日一二三四五六'[new Date(ds.replace(/\//g, '-') + 'T12:00:00+08:00').getDay()];
+  const row = (icon, label, val, sub) => ({ type: 'box', layout: 'vertical', margin: 'lg', contents: [
+    { type: 'box', layout: 'horizontal', contents: [
+      { type: 'text', text: icon + ' ' + label, weight: 'bold', size: 'lg', flex: 3, gravity: 'center' },
+      { type: 'text', text: val + ' 人', weight: 'bold', size: 'xxl', align: 'end', flex: 2, color: '#e8762c' }] }]
+    .concat(sub ? [{ type: 'text', text: sub, size: 'sm', color: '#888888', wrap: true }] : []) });
+  const small = (label, arr) => arr.length ? [{ type: 'text', text: `${label}:${arr.join('、')}`, size: 'sm', color: '#555555', wrap: true, margin: 'sm' }] : [];
+  const bubble = { type: 'bubble', size: 'mega',
+    header: { type: 'box', layout: 'vertical', backgroundColor: '#e8762c', paddingAll: '14px', contents: [
+      { type: 'text', text: '佳麗果物 今日出勤', color: '#ffffff', weight: 'bold', size: 'md' },
+      { type: 'text', text: `${ds}(${wd}) ${now_().slice(11, 16)} 統計`, color: '#ffffff', size: 'xs' }] },
+    body: { type: 'box', layout: 'vertical', contents: [
+      row('👥', '今日已到', d.arrived.length, `(應到 ${d.expected.length} 人,遲到 ${d.late.length} 人)`),
+      row('🌴', '今日請假', d.leave.length),
+      { type: 'separator', margin: 'lg' }]
+      .concat(small('遲到', d.late), small('未到', d.absent), small('請假', d.leave)) },
+    footer: { type: 'box', layout: 'vertical', contents: [
+      { type: 'button', style: 'primary', color: '#e8762c', height: 'sm', action: { type: 'uri', label: '查看員工出勤', uri: 'https://liff.line.me/2013148281-QM52BPrH?tab=team' } }] } };
+  const alt = `今日已到 ${d.arrived.length} 人(應到 ${d.expected.length},遲到 ${d.late.length}),今日請假 ${d.leave.length} 人`;
+  let sent = 0;
+  empRows_().filter((e) => e.uid && e.state === '核准' && cfg.summaryTo.includes(e.name)).forEach((e) => { pushMsg_(cfg, e.uid, [{ type: 'flex', altText: alt, contents: bubble }]); sent++; });
+  return sent;
+}
+function pushMsg_(cfg, to, messages) {
+  if (!cfg.token || !to) return;
+  try {
+    UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + cfg.token }, payload: JSON.stringify({ to, messages }),
+    });
+  } catch (e) { /* 推播失敗不影響其他功能 */ }
 }
