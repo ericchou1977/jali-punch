@@ -412,8 +412,7 @@ function review_(uid, req, cfg) {
     if (f.kind === 'leave' && ok && leaveStage_(f, cfg, emps) === 1) {  // 初審同意 → 轉給請假審核人
       f.sh.getRange(f.row, f.stateCol, 1, 4).setValues([['初審通過', m.name, now_(), note]]);
       const nf = { ...f, state: '初審通過' };
-      notifyReviewers_(cfg, nf, reviewCard_('leave', '請假待核准', { name: f.name, id: f.empId }, [['假別', f.leaveType], ['日期', f.from + (f.to !== f.from ? '~' + f.to : '')], ['時數', `每日 ${f.hours} 小時`], ['原因', f.reason || '-'], ['初審', `${m.name} 已同意${note ? '(' + note + ')' : ''}`]], f.no));
-      if (target) pushMsg_(cfg, target.uid, [resultCard_(f, '初審通過', m.name, note, langCode_(target.lang))]);
+      notifyReviewers_(cfg, nf, reviewCard_('leave', '請假待核准', { name: f.name, id: f.empId }, [['假別', f.leaveType], ['日期', f.from + (f.to !== f.from ? '~' + f.to : '')], ['時數', `每日 ${f.hours} 小時`], ['原因', f.reason || '-'], ['初審', `${m.name} 已同意${note ? '(' + note + ')' : ''}`]], f.no));  // 初審同意不通知員工,等最後核准或退回才發一次
       const pl0 = pendingList_(uid, cfg);
       return { ok: true, items: pl0.items, watch: pl0.watch };
     }
