@@ -954,9 +954,9 @@ function slipCard_(lg, y, mo, alt) {
         { type: 'text', text: L.t, weight: 'bold', size: 'lg', wrap: true },
         { type: 'text', text: L.s, size: 'sm', color: '#888888', wrap: true },
         { type: 'text', text: L.th, size: 'sm', color: '#e8762c', weight: 'bold', wrap: true, margin: 'md' }] }] }];
-  if (lg !== 'zh') body.push({ type: 'text', text: `本月薪資單已發放(${y}年${+mo}月)\n謝謝你,辛苦了!\n很開心與你一起共事!`, size: 'xs', color: '#aaaaaa', margin: 'md', wrap: true });
+  // 外籍員工的卡片不放中文
   return { type: 'flex', altText: alt, contents: { type: 'bubble',
-    header: { type: 'box', layout: 'vertical', backgroundColor: '#e8762c', paddingAll: '12px', contents: [{ type: 'text', text: '佳麗果物股份有限公司', color: '#ffffff', weight: 'bold', size: 'sm' }] },
+    header: { type: 'box', layout: 'vertical', backgroundColor: '#e8762c', paddingAll: '12px', contents: [{ type: 'text', text: lg === 'zh' ? '佳麗果物股份有限公司' : 'Beautifruits', color: '#ffffff', weight: 'bold', size: 'sm' }] },
     body: { type: 'box', layout: 'vertical', contents: body },
     footer: { type: 'box', layout: 'vertical', contents: [{ type: 'button', style: 'primary', color: '#e8762c', height: 'sm', action: { type: 'uri', label: L.b, uri: 'https://liff.line.me/2013148281-QM52BPrH?tab=salary' } }] } } };
 }
@@ -995,14 +995,13 @@ function resultCard_(f, state, by, note, lg) {
   const color = KIND_COLOR[f.kind], stColor = state === '核准' ? '#2e9d5b' : state === '退回' ? '#d64545' : '#c98a00';
   const date = f.kind === 'ot' ? `${f.date} ${f.start}~${f.end}` : f.kind === 'fix' ? `${f.date} ${f.time}` : f.from + (f.to !== f.from ? '~' + f.to : '');
   const rows = [[L.date, date], [L.by, by]].concat(note ? [[L.note, note]] : []);
-  const zhLine = lg !== 'zh' ? [{ type: 'text', text: `${{ ot: '加班申請', leave: '請假申請', fix: '補卡申請' }[f.kind]} ${state === '初審通過' ? '初審通過' : '已' + state}`, size: 'xs', color: '#aaaaaa', margin: 'md' }] : [];
   return { type: 'flex', altText: `${L[f.kind]}:${L[state]}`, contents: { type: 'bubble',
     header: { type: 'box', layout: 'vertical', backgroundColor: color, paddingAll: '14px', contents: [
       { type: 'text', text: `${KIND_ICON[f.kind]} ${L[f.kind]}`, color: '#ffffff', weight: 'bold', size: 'lg' },
       { type: 'text', text: f.no, color: '#ffffffcc', size: 'xs' }] },
     body: { type: 'box', layout: 'vertical', contents: [
       { type: 'text', text: L[state], weight: 'bold', size: 'xl', color: stColor, wrap: true },
-      { type: 'separator', margin: 'md' }].concat(kvRows_(rows), zhLine) },
+      { type: 'separator', margin: 'md' }].concat(kvRows_(rows)) },
     footer: { type: 'box', layout: 'vertical', contents: [
       { type: 'button', style: 'secondary', height: 'sm', action: { type: 'uri', label: L.btn, uri: LIFF_URL + '?tab=mine' } }] } } };
 }
