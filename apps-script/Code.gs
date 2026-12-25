@@ -968,8 +968,8 @@ const KIND_ICON = { ot: '⏰', leave: '🌴', fix: '📝' };
 const LIFF_URL = 'https://liff.line.me/2013148281-QM52BPrH';
 function kvRows_(rows) {
   return rows.map(([k, v]) => ({ type: 'box', layout: 'baseline', spacing: 'md', margin: 'sm', contents: [
-    { type: 'text', text: k, size: 'sm', color: '#999999', flex: 2 },
-    { type: 'text', text: String(v), size: 'sm', color: '#333333', flex: 6, wrap: true }] }));
+    { type: 'text', text: k, size: 'sm', color: '#999999', flex: 3, wrap: true },
+    { type: 'text', text: String(v), size: 'sm', color: '#333333', flex: 7, wrap: true }] }));
 }
 // 給主管:有新的申請要審核
 function reviewCard_(kind, title, emp, rows, no) {
