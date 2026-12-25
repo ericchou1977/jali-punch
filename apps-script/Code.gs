@@ -45,6 +45,7 @@ const DEFAULT_SETTINGS = [
   ['每日缺卡清單時間(空白=不發)', '09:00'],
   ['缺卡清單通知(姓名,逗號分隔)', '莊素女'],
   ['上班時間(晚於此時間算遲到)', '08:00'],
+  ['跨夜下班歸前一天(此時間以前的下班卡)', '05:00'],
   ['今日出勤摘要時間(空白=不發)', '09:30'],
   ['今日出勤摘要通知(姓名,逗號分隔)', '莊素女,周文國'],
   ['出勤統計排除(姓名,逗號分隔;不列入摘要、缺卡清單、忘打卡提醒、員工出勤)', '周文國'],
@@ -108,7 +109,7 @@ function settings_() {
     otApprovers: names(m['加班審核人']), leaveApprovers: names(m['請假審核人']), leaveFirst: names(m['請假初審人']), otViewers: names(m['加班檢視人']),
     fixApprovers: names(m['補卡審核人']), remindFrom: normDate_(m['忘打卡提醒開始日']) || '2027/01/01',
     remindIn: normHM_(m['上班未打卡提醒時間']), remindOut: normHM_(m['下班未打卡提醒時間']), digestAt: normHM_(m['每日缺卡清單時間']), digestTo: names(m['缺卡清單通知']),
-    startTime: normHM_(m['上班時間']) || '08:00', summaryAt: normHM_(m['今日出勤摘要時間']), summaryTo: names(m['今日出勤摘要通知']), statExclude: names(m['出勤統計排除']),
+    startTime: normHM_(m['上班時間']) || '08:00', ovn: normHM_(m['跨夜下班歸前一天']) || '05:00', summaryAt: normHM_(m['今日出勤摘要時間']), summaryTo: names(m['今日出勤摘要通知']), statExclude: names(m['出勤統計排除']),
     holidays: new Set(String(m['國定假日'] || '').split(/[,,\s]+/).map(normDate_).filter(Boolean)),
   };
 }
@@ -247,7 +248,7 @@ function register_(uid, req) {
 /* ---------- 打卡 ---------- */
 function punch_(uid, req, cfg) {
   const { emp, err } = approved_(uid); if (err) return err;
-  if (req.type === 'auto') req.type = todayPunches_(emp.id).some((p) => p.type === 'in') ? 'out' : 'in';  // 感應打卡:今天還沒上班卡就打上班,否則打下班
+  if (req.type === 'auto') req.type = hm_() < cfg.ovn || todayPunches_(emp.id).some((p) => p.type === 'in') ? 'out' : 'in';  // 凌晨感應一律算下班(跨夜加班)  // 感應打卡:今天還沒上班卡就打上班,否則打下班
   const type = req.type === 'out' ? '下班' : '上班';
   const lat = Number(req.lat), lng = Number(req.lng), acc = Math.round(Number(req.accuracy) || 0);
   if (!isFinite(lat) || !isFinite(lng) || (!lat && !lng)) return { ok: false, code: 'no_gps' };
@@ -292,7 +293,7 @@ function requestOT_(uid, req, cfg) {
   const content = String(req.content || '').trim().slice(0, 300);
   if (!date || !end) return { ok: false, code: 'bad_input' };
   if (!content) return { ok: false, code: 'need_content' };
-  if (end <= start) return { ok: false, code: 'bad_time' };
+  if (end <= start && end > cfg.ovn) return { ok: false, code: 'bad_time' };  // 結束早於開始 = 跨夜,最晚到設定的凌晨時間
   return withLock_(() => {
     const no = nextNo_(SHEET.OT, 'OT');
     sh_(SHEET.OT).appendRow([no, now_(), "'" + emp.id, emp.name, "'" + date, "'" + start, "'" + end, content, '待審核', '', '', '']);
@@ -518,19 +519,19 @@ function exportMonth(ym) {
   const days = {};
   sh_(SHEET.LOG).getDataRange().getValues().slice(1).forEach((r) => {
     if (r[8] !== '成功') return;
-    const t = fmtTime_(r[0]); if (t.slice(0, 7) !== ymS) return;
-    const id = String(r[1]), key = id + '|' + t.slice(0, 10), hms = t.slice(11, 19);
-    const d = days[key] || (days[key] = { id, name: r[2], date: t.slice(0, 10), in: '', out: '' });
+    const w = workOf_(fmtTime_(r[0]), r[3], cfg); if (w.date.slice(0, 7) !== ymS) return;
+    const id = String(r[1]), key = id + '|' + w.date, hms = w.hms;
+    const d = days[key] || (days[key] = { id, name: r[2], date: w.date, in: '', out: '' });
     if (r[3] === '上班') { if (!d.in || hms < d.in) d.in = hms; } else if (!d.out || hms > d.out) d.out = hms;
   });
   const fixes = reqRows_(SHEET.FIX).filter((r) => r.state === '核准' && r.date.slice(0, 7) === ymS);
   fixes.forEach((r) => {  // 核准的補卡併進當天的上下班時間
-    const key = r.empId + '|' + r.date, hms = r.time + ':00';
+    const key = r.empId + '|' + r.date, hms = (r.action === 'out' ? extHM_(r.time, cfg) : r.time) + ':00';
     const d = days[key] || (days[key] = { id: r.empId, name: r.name, date: r.date, in: '', out: '' });
     if (r.action === 'in') { if (!d.in || hms < d.in) d.in = hms; } else if (!d.out || hms > d.out) d.out = hms;
   });
   const ot = reqRows_(SHEET.OT).filter((r) => r.state === '核准' && r.date.slice(0, 7) === ymS);
-  const otBy = {}; ot.forEach((r) => { const k = r.empId + '|' + r.date; if (!otBy[k] || r.end > otBy[k].end) otBy[k] = r; });
+  const otBy = {}; ot.forEach((r) => { const k = r.empId + '|' + r.date; if (!otBy[k] || extHM_(r.end, cfg) > extHM_(otBy[k].end, cfg)) otBy[k] = r; });
   const adjust = [];
   const punchRows = [];
   Object.values(days).sort((a, b) => (a.id + a.date).localeCompare(b.id + b.date)).forEach((d) => {
@@ -538,8 +539,8 @@ function exportMonth(ym) {
     let out = d.out;
     if (!cfg.countUnapprovedOT) {
       if (isRestDay_(emp, d.date, cfg) && !appr) { adjust.push([d.id, d.name, d.date, d.in, d.out, '休假日未核准加班,不列入']); return; }
-      const limit = appr ? appr.end + ':00' : (isRestDay_(emp, d.date, cfg) ? '' : cfg.endTime + ':00');
-      if (limit && out && out > limit) { adjust.push([d.id, d.name, d.date, d.in, d.out, `簽退改為 ${limit.slice(0, 5)}(${appr ? '核准加班到此' : '未核准加班'})`]); out = limit; }
+      const limit = appr ? extHM_(appr.end, cfg) + ':00' : (isRestDay_(emp, d.date, cfg) ? '' : cfg.endTime + ':00');
+      if (limit && out && out > limit) { adjust.push([d.id, d.name, d.date, d.in, d.out, `簽退改為 ${showHM_(limit)}(${appr ? '核准加班到此' : '未核准加班'})`]); out = limit; }
     }
     punchRows.push([(emp || {}).dept || '', d.id, (emp || {}).name || d.name, d.date, d.in, out]);
   });
@@ -731,12 +732,13 @@ function attendance_(uid, req, cfg) {
   const day = (ds) => days[ds] || (days[ds] = { date: ds, in: '', out: '', fixIn: null, fixOut: null, leave: [], ot: [] });
   sh_(SHEET.LOG).getDataRange().getValues().slice(1).forEach((r) => {
     if (String(r[1]) !== emp.id || r[8] !== '成功') return;
-    const t = fmtTime_(r[0]); if (t.slice(0, 7) !== ym) return;
-    const d = day(t.slice(0, 10)), hm = t.slice(11, 16);
+    const w = workOf_(fmtTime_(r[0]), r[3], cfg); if (w.date.slice(0, 7) !== ym) return;
+    const d = day(w.date), hm = w.hms.slice(0, 5);
     if (r[3] === '上班') { if (!d.in || hm < d.in) d.in = hm; } else if (!d.out || hm > d.out) d.out = hm;
   });
+  Object.values(days).forEach((d) => { d.out = showHM_(d.out); });
   reqRows_(SHEET.FIX).filter((r) => r.empId === emp.id && r.date.slice(0, 7) === ym && (r.state === '核准' || r.state === '待審核'))
-    .forEach((r) => { day(r.date)[r.action === 'in' ? 'fixIn' : 'fixOut'] = { time: r.time, state: r.state }; });
+    .forEach((r) => { day(r.date)[r.action === 'in' ? 'fixIn' : 'fixOut'] = { time: r.action === 'out' ? showHM_(extHM_(r.time, cfg)) : r.time, state: r.state }; });
   reqRows_(SHEET.OT).filter((r) => r.empId === emp.id && r.date.slice(0, 7) === ym && r.state === '核准')
     .forEach((r) => day(r.date).ot.push(r.start + '~' + r.end));
   reqRows_(SHEET.LV).filter((r) => r.empId === emp.id && ['核准', '待審核', '初審通過'].includes(r.state)).forEach((r) => {
@@ -839,8 +841,9 @@ function dayStatus_(emps, ds, cfg) {
   if (n >= 2) {
     const from = Math.max(2, n - 1500);
     log.getRange(from, 1, n - from + 1, 9).getValues().forEach((r) => {
-      const x = st[String(r[1])]; if (!x || r[8] !== '成功' || fmtTime_(r[0]).slice(0, 10) !== ds) return;
-      const hm = fmtTime_(r[0]).slice(11, 16);
+      const x = st[String(r[1])]; if (!x || r[8] !== '成功') return;
+      const w = workOf_(fmtTime_(r[0]), r[3], cfg); if (w.date !== ds) return;
+      const hm = w.hms.slice(0, 5);
       if (r[3] === '上班') { x.in = true; if (!x.inAt || hm < x.inAt) x.inAt = hm; } else x.out = true;
     });
   }
@@ -850,6 +853,16 @@ function dayStatus_(emps, ds, cfg) {
   return st;
 }
 function hm_() { return now_().slice(11, 16); }
+/* 跨夜加班:凌晨(設定時間以前)的下班卡算前一天,時間寫成 24 以上(例如 02:30 → 26:30)方便比較與給薪資系統計算 */
+function prevDay_(ds) { return Utilities.formatDate(new Date(new Date(ds.replace(/\//g, '-') + 'T12:00:00+08:00').getTime() - 86400000), TZ, 'yyyy/MM/dd'); }
+function extHM_(hm, cfg) { return hm && hm < cfg.ovn ? String(+hm.slice(0, 2) + 24) + hm.slice(2) : hm; }
+function showHM_(hm) { if (!hm) return hm; const h = +hm.slice(0, 2); return h >= 24 ? String(h - 24).padStart(2, '0') + hm.slice(2, 5) + ' (+1)' : hm.slice(0, 5); }
+// 打卡紀錄一筆 → 歸屬的工作日與時間(下班卡在凌晨就算前一天)
+function workOf_(t, type, cfg) {
+  const ds = t.slice(0, 10), hms = t.slice(11, 19);
+  if (type === '下班' && hms.slice(0, 5) < cfg.ovn) return { date: prevDay_(ds), hms: extHM_(hms.slice(0, 5), cfg) + hms.slice(5) };
+  return { date: ds, hms };
+}
 function toMin_(hm) { return +hm.slice(0, 2) * 60 + +hm.slice(3, 5); }
 
 
@@ -865,11 +878,12 @@ function teamDay_(uid, req, cfg) {
   const log = sh_(SHEET.LOG), n = log.getLastRow();
   if (n >= 2) log.getRange(2, 1, n - 1, 9).getValues().forEach((r) => {
     const x = rows[String(r[1])]; if (!x || r[8] !== '成功') return;
-    const t = fmtTime_(r[0]); if (t.slice(0, 10) !== ds) return;
-    const hm = t.slice(11, 16);
+    const w = workOf_(fmtTime_(r[0]), r[3], cfg); if (w.date !== ds) return;
+    const hm = w.hms.slice(0, 5);
     if (r[3] === '上班') { if (!x.in || hm < x.in) x.in = hm; } else if (!x.out || hm > x.out) x.out = hm;
   });
-  reqRows_(SHEET.FIX).forEach((r) => { const x = rows[r.empId]; if (x && r.date === ds && (r.state === '核准' || r.state === '待審核')) x[r.action === 'in' ? 'fixIn' : 'fixOut'] = { time: r.time, state: r.state }; });
+  Object.values(rows).forEach((x) => { x.out = showHM_(x.out); });
+  reqRows_(SHEET.FIX).forEach((r) => { const x = rows[r.empId]; if (x && r.date === ds && (r.state === '核准' || r.state === '待審核')) x[r.action === 'in' ? 'fixIn' : 'fixOut'] = { time: r.action === 'out' ? showHM_(extHM_(r.time, cfg)) : r.time, state: r.state }; });
   reqRows_(SHEET.OT).forEach((r) => { const x = rows[r.empId]; if (x && r.date === ds && r.state === '核准') x.ot.push(r.start + '~' + r.end); });
   reqRows_(SHEET.LV).forEach((r) => { const x = rows[r.empId]; if (x && ['核准', '待審核', '初審通過'].includes(r.state) && r.from <= ds && ds <= r.to && !x.rest) x.leave.push({ type: r.leaveType, hours: r.hours, state: r.state }); });
   const hm = now_().slice(11, 16);

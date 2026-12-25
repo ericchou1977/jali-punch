@@ -96,6 +96,7 @@ const T = {
     submit: '送出申請', sent: (n) => `已送出,單號 ${n},等候主管核准。`,
     lvType: '假別', from: '開始日期', to: '結束日期', hours: '每天時數', reason: '原因',
     types: { 特休: '特休', 病假: '病假', 事假: '事假', 加班換休: '加班換休', 產假: '產假', 公假: '公假', 婚假: '婚假', 喪假: '喪假', 生理假: '生理假', 其他: '其他' },
+    ovnHint: '跨夜加班:結束時間直接填隔天凌晨的時間,例如 02:30。',
     team: '員工出勤', teamPick: '選日期', back: '← 回到全部員工', allEmp: '全部員工', teamHint: '點員工姓名可以看他整個月的出勤', leaveShort: '請假',
     att: '我的出勤', fixIn: '補上班卡', fixOut: '補下班卡', fixT: '補卡', fixTime: '實際時間', fixReason: '原因(必填)', fixReasonPh: '例如:忘記打卡、手機沒電', needReason: '請填寫原因', fixRange: '只能補最近 31 天內、今天以前的卡', fixDup: '這一天已經申請過同樣的補卡了', missIn: '缺上班卡', missOut: '缺下班卡', restDay: '例假日', holiday: '國定假日', fixTag: '補', noDays: '這個月還沒有出勤紀錄', notice: '公告', otTag: '加班', fixOther: '其他日期補卡', date: '日期', action: '補哪一個', fixHint: '忘了打卡?按下面紅色按鈕申請補卡,主管核准後就會算進出勤。',
     states: { 待審核: '待審核', 初審通過: '初審通過,待核准', 核准: '核准', 退回: '退回', 取消: '已取消' },
@@ -118,6 +119,7 @@ const T = {
     submit: 'Kirim', sent: (n) => `Terkirim, nomor ${n}. Menunggu persetujuan atasan.`,
     lvType: 'Jenis cuti', from: 'Tanggal mulai', to: 'Tanggal selesai', hours: 'Jam per hari', reason: 'Alasan',
     types: { 特休: 'Cuti tahunan', 病假: 'Sakit', 事假: 'Izin pribadi', 加班換休: 'Ganti lembur', 產假: 'Melahirkan', 公假: 'Dinas', 婚假: 'Menikah', 喪假: 'Duka', 生理假: 'Haid', 其他: 'Lainnya' },
+    ovnHint: 'Lembur lewat tengah malam: isi jam selesai dini hari, contoh 02:30.',
     team: 'Kehadiran Tim', teamPick: 'Pilih tanggal', back: '← Kembali', allEmp: 'Semua karyawan', teamHint: 'Tekan nama untuk melihat kehadiran sebulan', leaveShort: 'Cuti',
     att: 'Kehadiran', fixIn: 'Koreksi masuk', fixOut: 'Koreksi pulang', fixT: 'Koreksi absen', fixTime: 'Jam sebenarnya', fixReason: 'Alasan (wajib)', fixReasonPh: 'Contoh: lupa absen, HP mati', needReason: 'Alasan wajib diisi', fixRange: 'Hanya bisa koreksi 31 hari terakhir, sampai hari ini', fixDup: 'Koreksi untuk hari ini sudah diajukan', missIn: 'Tidak absen masuk', missOut: 'Tidak absen pulang', restDay: 'Libur mingguan', holiday: 'Libur nasional', fixTag: 'koreksi', noDays: 'Belum ada catatan bulan ini', notice: 'Pengumuman', otTag: 'Lembur', fixOther: 'Koreksi tanggal lain', date: 'Tanggal', action: 'Jenis', fixHint: 'Lupa absen? Tekan tombol merah untuk ajukan koreksi. Setelah disetujui atasan, akan dihitung.',
     states: { 待審核: 'Menunggu', 初審通過: 'Lolos tahap 1, menunggu', 核准: 'Disetujui', 退回: 'Ditolak', 取消: 'Dibatalkan' },
@@ -140,6 +142,7 @@ const T = {
     submit: 'Gửi đơn', sent: (n) => `Đã gửi, số ${n}. Chờ quản lý duyệt.`,
     lvType: 'Loại nghỉ', from: 'Từ ngày', to: 'Đến ngày', hours: 'Số giờ mỗi ngày', reason: 'Lý do',
     types: { 特休: 'Phép năm', 病假: 'Nghỉ ốm', 事假: 'Việc riêng', 加班換休: 'Nghỉ bù tăng ca', 產假: 'Thai sản', 公假: 'Công vụ', 婚假: 'Kết hôn', 喪假: 'Tang', 生理假: 'Kinh nguyệt', 其他: 'Khác' },
+    ovnHint: 'Tăng ca qua đêm: nhập giờ kết thúc rạng sáng, ví dụ 02:30.',
     team: 'Chuyên cần NV', teamPick: 'Chọn ngày', back: '← Quay lại', allEmp: 'Tất cả nhân viên', teamHint: 'Nhấn tên để xem cả tháng', leaveShort: 'Nghỉ',
     att: 'Chuyên cần của tôi', fixIn: 'Bổ sung vào ca', fixOut: 'Bổ sung tan ca', fixT: 'Bổ sung chấm công', fixTime: 'Giờ thực tế', fixReason: 'Lý do (bắt buộc)', fixReasonPh: 'Ví dụ: quên chấm công, điện thoại hết pin', needReason: 'Hãy nhập lý do', fixRange: 'Chỉ bổ sung được trong 31 ngày gần nhất, đến hôm nay', fixDup: 'Ngày này đã xin bổ sung rồi', missIn: 'Thiếu vào ca', missOut: 'Thiếu tan ca', restDay: 'Ngày nghỉ tuần', holiday: 'Ngày lễ', fixTag: 'bổ sung', noDays: 'Tháng này chưa có dữ liệu', notice: 'Thông báo', otTag: 'Tăng ca', fixOther: 'Bổ sung ngày khác', date: 'Ngày', action: 'Loại', fixHint: 'Quên chấm công? Nhấn nút đỏ để xin bổ sung. Quản lý duyệt xong sẽ được tính.',
     states: { 待審核: 'Chờ duyệt', 初審通過: 'Đã duyệt bước 1, chờ duyệt', 核准: 'Đã duyệt', 退回: 'Từ chối', 取消: 'Đã hủy' },
@@ -290,10 +293,11 @@ function renderOT() {
     <label>${L.otDate}</label><input type="date" id="otDate" value="${todayStr()}">
     <div class="two"><div><label>${L.start}</label><input type="time" id="otStart" value="17:00"></div>
       <div><label>${L.end}</label><input type="time" id="otEnd" value="19:00"></div></div>
+    <div class="small" style="margin-top:4px">${L.ovnHint}</div>
     <label>${L.content}</label><textarea id="otContent" placeholder="${L.contentPh}"></textarea>
     <button class="submit" id="otBtn">${L.submit}</button><div id="msg"></div></div>`;
   $('#otBtn').onclick = () => submit('requestOT', { date: $('#otDate').value, start: $('#otStart').value, end: $('#otEnd').value, content: $('#otContent').value }, '#otBtn',
-    () => { if (!$('#otContent').value.trim()) return L.needContent; if ($('#otEnd').value <= $('#otStart').value) return L.badTime; });
+    () => { if (!$('#otContent').value.trim()) return L.needContent; if ($('#otEnd').value <= $('#otStart').value && $('#otEnd').value > '05:00') return L.badTime; });
 }
 
 function renderLeave() {
