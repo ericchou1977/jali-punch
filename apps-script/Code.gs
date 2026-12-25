@@ -47,6 +47,7 @@ const DEFAULT_SETTINGS = [
   ['上班時間(晚於此時間算遲到)', '08:00'],
   ['今日出勤摘要時間(空白=不發)', '09:30'],
   ['今日出勤摘要通知(姓名,逗號分隔)', '莊素女,周文國'],
+  ['出勤統計排除(姓名,逗號分隔;不列入摘要、缺卡清單、忘打卡提醒)', '周文國'],
 ];
 const LEAVE_TYPES = ['特休', '病假', '事假', '加班換休', '公假', '婚假', '喪假', '產假', '生理假', '其他'];
 
@@ -107,7 +108,7 @@ function settings_() {
     otApprovers: names(m['加班審核人']), leaveApprovers: names(m['請假審核人']), leaveFirst: names(m['請假初審人']), otViewers: names(m['加班檢視人']),
     fixApprovers: names(m['補卡審核人']), remindFrom: normDate_(m['忘打卡提醒開始日']) || '2027/01/01',
     remindIn: normHM_(m['上班未打卡提醒時間']), remindOut: normHM_(m['下班未打卡提醒時間']), digestAt: normHM_(m['每日缺卡清單時間']), digestTo: names(m['缺卡清單通知']),
-    startTime: normHM_(m['上班時間']) || '08:00', summaryAt: normHM_(m['今日出勤摘要時間']), summaryTo: names(m['今日出勤摘要通知']),
+    startTime: normHM_(m['上班時間']) || '08:00', summaryAt: normHM_(m['今日出勤摘要時間']), summaryTo: names(m['今日出勤摘要通知']), statExclude: names(m['出勤統計排除']),
     holidays: new Set(String(m['國定假日'] || '').split(/[,,\s]+/).map(normDate_).filter(Boolean)),
   };
 }
@@ -295,7 +296,7 @@ function requestOT_(uid, req, cfg) {
   return withLock_(() => {
     const no = nextNo_(SHEET.OT, 'OT');
     sh_(SHEET.OT).appendRow([no, now_(), "'" + emp.id, emp.name, "'" + date, "'" + start, "'" + end, content, '待審核', '', '', '']);
-    notifyReviewers_(cfg, { kind: 'ot', empId: emp.id }, `【加班申請】${emp.name}\n${date} ${start}~${end}\n內容:${content}\n請到 LINE 打卡頁「主管審核」處理。`, emp.id);
+    notifyReviewers_(cfg, { kind: 'ot', empId: emp.id }, reviewCard_('ot', '加班申請', emp, [['日期', date], ['時間', `${start}~${end}`], ['內容', content]], no));
     return { ok: true, no, requests: myRequests_(emp.id) };
   });
 }
@@ -315,7 +316,7 @@ function requestLeave_(uid, req, cfg) {
     }
     const no = nextNo_(SHEET.LV, 'LV');
     sh_(SHEET.LV).appendRow([no, now_(), "'" + emp.id, emp.name, type, "'" + from, "'" + to, hours, reason, '待審核', '', '', '']);
-    notifyReviewers_(cfg, { kind: 'leave', empId: emp.id }, `【請假申請】${emp.name}\n${type} ${from}${to !== from ? '~' + to : ''} 每日 ${hours} 小時\n原因:${reason || '-'}\n請到 LINE 打卡頁「主管審核」處理。`, emp.id);
+    notifyReviewers_(cfg, { kind: 'leave', empId: emp.id }, reviewCard_('leave', '請假申請', emp, [['假別', type], ['日期', from + (to !== from ? '~' + to : '')], ['時數', `每日 ${hours} 小時`], ['原因', reason || '-']], no));
     return { ok: true, no, requests: myRequests_(emp.id), al: alInfo_(emp, cfg) };
   });
 }
@@ -411,14 +412,14 @@ function review_(uid, req, cfg) {
     if (f.kind === 'leave' && ok && leaveStage_(f, cfg, emps) === 1) {  // 初審同意 → 轉給請假審核人
       f.sh.getRange(f.row, f.stateCol, 1, 4).setValues([['初審通過', m.name, now_(), note]]);
       const nf = { ...f, state: '初審通過' };
-      notifyReviewers_(cfg, nf, `【請假待核准】${f.name}\n${f.leaveType} ${f.from}${f.to !== f.from ? '~' + f.to : ''} 每日 ${f.hours} 小時\n原因:${f.reason || '-'}\n${m.name} 已初審同意${note ? '(' + note + ')' : ''},請到 LINE 打卡頁「主管審核」核准。`);
-      if (target) pushTo_(cfg, target.uid, `您的請假申請 ${f.no} 已由${m.name}初審同意,等待最後核准。`);
+      notifyReviewers_(cfg, nf, reviewCard_('leave', '請假待核准', { name: f.name, id: f.empId }, [['假別', f.leaveType], ['日期', f.from + (f.to !== f.from ? '~' + f.to : '')], ['時數', `每日 ${f.hours} 小時`], ['原因', f.reason || '-'], ['初審', `${m.name} 已同意${note ? '(' + note + ')' : ''}`]], f.no));
+      if (target) pushMsg_(cfg, target.uid, [resultCard_(f, '初審通過', m.name, note, langCode_(target.lang))]);
       const pl0 = pendingList_(uid, cfg);
       return { ok: true, items: pl0.items, watch: pl0.watch };
     }
     const who = f.state === '初審通過' && f.reviewer ? f.reviewer + '→' + m.name : m.name;
     f.sh.getRange(f.row, f.stateCol, 1, 4).setValues([[ok ? '核准' : '退回', who, now_(), note]]);
-    if (target) pushTo_(cfg, target.uid, `您的${{ ot: '加班', leave: '請假', fix: '補卡' }[f.kind]}申請 ${f.no} 已${ok ? '核准' : '退回'}(${m.name})${note ? '\n備註:' + note : ''}`);
+    if (target) pushMsg_(cfg, target.uid, [resultCard_(f, ok ? '核准' : '退回', m.name, note, langCode_(target.lang))]);
     const pl = pendingList_(uid, cfg);
     return { ok: true, items: pl.items, watch: pl.watch };
   });
@@ -441,7 +442,7 @@ function nextNo_(name, prefix) {
 /* ---------- LINE 推播(有填 Channel Access Token 才會發) ---------- */
 function notifyReviewers_(cfg, r, text) {
   const emps = empRows_();
-  emps.filter((m) => m.uid && canReview_(m, r, cfg, emps)).forEach((m) => pushTo_(cfg, m.uid, text));
+  emps.filter((m) => m.uid && canReview_(m, r, cfg, emps)).forEach((m) => typeof text === 'string' ? pushTo_(cfg, m.uid, text) : pushMsg_(cfg, m.uid, [text]));
 }
 function pushTo_(cfg, to, text) {
   if (!cfg.token || !to) return;
@@ -710,7 +711,7 @@ function requestFix_(uid, req, cfg) {
     if (reqRows_(SHEET.FIX).some((r) => r.empId === emp.id && r.date === date && r.action === action && (r.state === '待審核' || r.state === '核准'))) return { ok: false, code: 'fix_dup' };
     const no = nextNo_(SHEET.FIX, 'MP'), act = action === 'in' ? '上班' : '下班';
     sh_(SHEET.FIX).appendRow([no, now_(), "'" + emp.id, emp.name, "'" + date, act, "'" + time, reason, '待審核', '', '', '']);
-    notifyReviewers_(cfg, { kind: 'fix', empId: emp.id }, `【補卡申請】${emp.name}\n${date} ${act} ${time}\n原因:${reason}\n請到 LINE 打卡頁「主管審核」處理。`);
+    notifyReviewers_(cfg, { kind: 'fix', empId: emp.id }, reviewCard_('fix', '補卡申請', emp, [['日期', date], ['補', `${act}卡 ${time}`], ['原因', reason]], no));
     return { ok: true, no, requests: myRequests_(emp.id) };
   });
 }
@@ -802,7 +803,7 @@ function reminderTick() {
     const k = 'rem_' + key + '_' + today; if (props.getProperty(k)) return;
     props.setProperty(k, '1'); fn();
   };
-  const emps = empRows_().filter((e) => e.state === '核准');
+  const emps = empRows_().filter((e) => e.state === '核准' && !cfg.statExclude.includes(e.name));
   const msg = {
     in: { zh: '提醒您:今天還沒有上班打卡喔!到工廠請記得打卡。如果已經在上班但忘了,請到打卡頁「我的出勤」申請補卡。', id: 'Pengingat: Anda belum absen masuk hari ini. Jika lupa, ajukan koreksi absen di "Kehadiran".', vi: 'Nhắc nhở: Hôm nay bạn chưa chấm công vào ca. Nếu quên, hãy xin bổ sung ở "Chuyên cần của tôi".' },
     out: { zh: '提醒您:今天還沒有下班打卡喔!如果已經下班忘了打,請到打卡頁「我的出勤」申請補卡。', id: 'Pengingat: Anda belum absen pulang hari ini. Jika lupa, ajukan koreksi absen di "Kehadiran".', vi: 'Nhắc nhở: Hôm nay bạn chưa chấm công tan ca. Nếu quên, hãy xin bổ sung ở "Chuyên cần của tôi".' },
@@ -828,7 +829,7 @@ function reminderTick() {
     const pend = reqRows_(SHEET.FIX).filter((r) => r.state === '待審核').length;
     if (!lines.length && !pend) return;
     const text = `【${y} 缺卡清單】\n` + (lines.length ? lines.join('\n') : '沒有缺卡') + (pend ? `\n\n待審核補卡 ${pend} 筆,請到 LINE 打卡頁「主管審核」處理。` : '');
-    emps.filter((e) => e.uid && cfg.digestTo.includes(e.name)).forEach((e) => pushTo_(cfg, e.uid, text));
+    empRows_().filter((e) => e.uid && e.state === '核准' && cfg.digestTo.includes(e.name)).forEach((e) => pushTo_(cfg, e.uid, text));
   });
 }
 // 某天每個人:要不要上班(非休假日、沒有整天請假)、有沒有上班/下班卡(含核准或待審的補卡)
@@ -891,7 +892,7 @@ function sendSummaryNow() {
   SpreadsheetApp.getUi().alert(n ? `已發送給 ${n} 位主管。` : '沒有發送:「今日出勤摘要通知」裡的人還沒綁定 LINE。');
 }
 function summaryData_(cfg, ds) {
-  const emps = empRows_().filter((e) => e.state === '核准' || e.state === '待核准');
+  const emps = empRows_().filter((e) => (e.state === '核准' || e.state === '待核准') && !cfg.statExclude.includes(e.name));
   const st = dayStatus_(emps, ds, cfg);
   const expected = [], arrived = [], late = [], absent = [], leave = [];
   emps.forEach((e) => {
@@ -958,4 +959,50 @@ function slipCard_(lg, y, mo, alt) {
     header: { type: 'box', layout: 'vertical', backgroundColor: '#e8762c', paddingAll: '12px', contents: [{ type: 'text', text: '佳麗果物股份有限公司', color: '#ffffff', weight: 'bold', size: 'sm' }] },
     body: { type: 'box', layout: 'vertical', contents: body },
     footer: { type: 'box', layout: 'vertical', contents: [{ type: 'button', style: 'primary', color: '#e8762c', height: 'sm', action: { type: 'uri', label: L.b, uri: 'https://liff.line.me/2013148281-QM52BPrH?tab=salary' } }] } } };
+}
+
+
+/* ---------- 申請通知卡片:加班=藍、請假=綠、補卡=紫 ---------- */
+const KIND_COLOR = { ot: '#2f6fd6', leave: '#2e9d5b', fix: '#8e44ad' };
+const KIND_ICON = { ot: '⏰', leave: '🌴', fix: '📝' };
+const LIFF_URL = 'https://liff.line.me/2013148281-QM52BPrH';
+function kvRows_(rows) {
+  return rows.map(([k, v]) => ({ type: 'box', layout: 'baseline', spacing: 'md', margin: 'sm', contents: [
+    { type: 'text', text: k, size: 'sm', color: '#999999', flex: 2 },
+    { type: 'text', text: String(v), size: 'sm', color: '#333333', flex: 6, wrap: true }] }));
+}
+// 給主管:有新的申請要審核
+function reviewCard_(kind, title, emp, rows, no) {
+  const color = KIND_COLOR[kind];
+  return { type: 'flex', altText: `【${title}】${emp.name}`, contents: { type: 'bubble',
+    header: { type: 'box', layout: 'vertical', backgroundColor: color, paddingAll: '14px', contents: [
+      { type: 'text', text: `${KIND_ICON[kind]} ${title}`, color: '#ffffff', weight: 'bold', size: 'lg' },
+      { type: 'text', text: `單號 ${no}`, color: '#ffffffcc', size: 'xs' }] },
+    body: { type: 'box', layout: 'vertical', contents: [
+      { type: 'text', text: `${emp.name}${emp.id ? '  ' + emp.id : ''}`, weight: 'bold', size: 'xl' },
+      { type: 'separator', margin: 'md' }].concat(kvRows_(rows)) },
+    footer: { type: 'box', layout: 'vertical', contents: [
+      { type: 'button', style: 'primary', color, height: 'sm', action: { type: 'uri', label: '前往審核', uri: LIFF_URL + '?tab=review' } }] } } };
+}
+// 給員工:申請結果(員工自己的語言)
+function resultCard_(f, state, by, note, lg) {
+  const T = {
+    zh: { ot: '加班申請', leave: '請假申請', fix: '補卡申請', 核准: '已核准', 退回: '已退回', 初審通過: '初審通過,等待最後核准', by: '審核', note: '備註', date: '日期', btn: '查看我的申請' },
+    id: { ot: 'Pengajuan lembur', leave: 'Pengajuan cuti', fix: 'Koreksi absen', 核准: 'Disetujui', 退回: 'Ditolak', 初審通過: 'Lolos tahap 1, menunggu persetujuan akhir', by: 'Oleh', note: 'Catatan', date: 'Tanggal', btn: 'Lihat pengajuan saya' },
+    vi: { ot: 'Đơn tăng ca', leave: 'Đơn xin nghỉ', fix: 'Bổ sung chấm công', 核准: 'Đã duyệt', 退回: 'Bị từ chối', 初審通過: 'Đã duyệt bước 1, chờ duyệt cuối', by: 'Người duyệt', note: 'Ghi chú', date: 'Ngày', btn: 'Xem đơn của tôi' },
+  }[lg] || null;
+  const L = T || { ot: '加班申請', leave: '請假申請', fix: '補卡申請', 核准: '已核准', 退回: '已退回', 初審通過: '初審通過,等待最後核准', by: '審核', note: '備註', date: '日期', btn: '查看我的申請' };
+  const color = KIND_COLOR[f.kind], stColor = state === '核准' ? '#2e9d5b' : state === '退回' ? '#d64545' : '#c98a00';
+  const date = f.kind === 'ot' ? `${f.date} ${f.start}~${f.end}` : f.kind === 'fix' ? `${f.date} ${f.time}` : f.from + (f.to !== f.from ? '~' + f.to : '');
+  const rows = [[L.date, date], [L.by, by]].concat(note ? [[L.note, note]] : []);
+  const zhLine = lg !== 'zh' ? [{ type: 'text', text: `${{ ot: '加班申請', leave: '請假申請', fix: '補卡申請' }[f.kind]} ${state === '初審通過' ? '初審通過' : '已' + state}`, size: 'xs', color: '#aaaaaa', margin: 'md' }] : [];
+  return { type: 'flex', altText: `${L[f.kind]}:${L[state]}`, contents: { type: 'bubble',
+    header: { type: 'box', layout: 'vertical', backgroundColor: color, paddingAll: '14px', contents: [
+      { type: 'text', text: `${KIND_ICON[f.kind]} ${L[f.kind]}`, color: '#ffffff', weight: 'bold', size: 'lg' },
+      { type: 'text', text: f.no, color: '#ffffffcc', size: 'xs' }] },
+    body: { type: 'box', layout: 'vertical', contents: [
+      { type: 'text', text: L[state], weight: 'bold', size: 'xl', color: stColor, wrap: true },
+      { type: 'separator', margin: 'md' }].concat(kvRows_(rows), zhLine) },
+    footer: { type: 'box', layout: 'vertical', contents: [
+      { type: 'button', style: 'secondary', height: 'sm', action: { type: 'uri', label: L.btn, uri: LIFF_URL + '?tab=mine' } }] } } };
 }
