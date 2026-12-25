@@ -663,7 +663,7 @@ function uploadSlips(rows) {
       vi: `Phiếu lương tháng ${mo}/${y} đã phát hành. Nhấn menu "打卡" bên dưới → "Phiếu lương".` };
     let sent = 0;
     empRows_().filter((e) => e.uid && e.state === '核准' && (ids.has(e.id) || names.has(e.name))).forEach((e) => {
-      if (cfg.token) { pushTo_(cfg, e.uid, msg[langCode_(e.lang)]); sent++; }
+      if (cfg.token) { pushMsg_(cfg, e.uid, [slipCard_(langCode_(e.lang), y, mo, msg[langCode_(e.lang)])]); sent++; }
     });
     return `已發布 ${ym} 薪資單,共 ${people} 人。` + (alUpd ? `<br>已更新 ${alUpd} 人的特休剩餘天數。` : '') + (cfg.token ? `<br>已用 LINE 通知 ${sent} 位員工。` : '<br>(設定裡沒有填 LINE 訊息 Token,所以沒有發通知,員工打開打卡頁「薪資單」就看得到。)') + '<br>可以關閉這個視窗了。';
   });
@@ -937,4 +937,25 @@ function pushMsg_(cfg, to, messages) {
       headers: { Authorization: 'Bearer ' + cfg.token }, payload: JSON.stringify({ to, messages }),
     });
   } catch (e) { /* 推播失敗不影響其他功能 */ }
+}
+
+// 薪資單發放通知卡片(員工自己的語言,附中文)
+function slipCard_(lg, y, mo, alt) {
+  const T = {
+    zh: { t: '本月薪資單已發放', s: `${y}年${+mo}月 薪資單`, b: '查看我的薪資單' },
+    id: { t: 'Slip gaji sudah terbit', s: `Slip gaji ${mo}/${y}`, b: 'Lihat slip gaji' },
+    vi: { t: 'Phiếu lương đã phát hành', s: `Phiếu lương tháng ${mo}/${y}`, b: 'Xem phiếu lương' },
+  }[lg] || null;
+  const L = T || { t: '本月薪資單已發放', s: `${y}年${+mo}月 薪資單`, b: '查看我的薪資單' };
+  const body = [
+    { type: 'box', layout: 'horizontal', contents: [
+      { type: 'text', text: '💰', size: '3xl', flex: 0, gravity: 'center' },
+      { type: 'box', layout: 'vertical', paddingStart: '12px', contents: [
+        { type: 'text', text: L.t, weight: 'bold', size: 'lg', wrap: true },
+        { type: 'text', text: L.s, size: 'sm', color: '#888888', wrap: true }] }] }];
+  if (lg !== 'zh') body.push({ type: 'text', text: `本月薪資單已發放(${y}年${+mo}月)`, size: 'xs', color: '#aaaaaa', margin: 'md', wrap: true });
+  return { type: 'flex', altText: alt, contents: { type: 'bubble',
+    header: { type: 'box', layout: 'vertical', backgroundColor: '#e8762c', paddingAll: '12px', contents: [{ type: 'text', text: '佳麗果物股份有限公司', color: '#ffffff', weight: 'bold', size: 'sm' }] },
+    body: { type: 'box', layout: 'vertical', contents: body },
+    footer: { type: 'box', layout: 'vertical', contents: [{ type: 'button', style: 'primary', color: '#e8762c', height: 'sm', action: { type: 'uri', label: L.b, uri: 'https://liff.line.me/2013148281-QM52BPrH?tab=salary' } }] } } };
 }

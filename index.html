@@ -575,6 +575,7 @@ async function start() {
     if (!lang) lang = me.lang || 'zh';
     setLang(lang);
     if (me.supervisor) loadPending();
+    if (me.state === 'approved' && new URLSearchParams(location.search).get('tab') === 'salary') { tab = 'salary'; render(); loadSlip(); }  // 薪資單通知卡片的按鈕
     if (me.supervisor && new URLSearchParams(location.search).get('tab') === 'team') { tab = 'team'; render(); loadTeam(); }  // 出勤摘要卡片的按鈕
     // 感應打卡:NFC 貼紙/QR code 的網址帶 ?src=nfc,打開就自動打卡(今天還沒上班卡→上班,否則→下班),一樣要在工廠範圍內
     if (me.state === 'approved' && new URLSearchParams(location.search).get('src') === 'nfc') doPunch('auto', 'nfc');
