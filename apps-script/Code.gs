@@ -942,11 +942,11 @@ function pushMsg_(cfg, to, messages) {
 // 薪資單發放通知卡片(員工自己的語言,附中文)
 function slipCard_(lg, y, mo, alt) {
   const T = {
-    zh: { t: '本月薪資單已發放', s: `${y}年${+mo}月 薪資單`, b: '查看我的薪資單', th: '謝謝你,辛苦了!很開心與你一起共事!' },
-    id: { t: 'Slip gaji sudah terbit', s: `Slip gaji ${mo}/${y}`, b: 'Lihat slip gaji', th: 'Terima kasih atas kerja kerasmu! Senang sekali bisa bekerja bersamamu!' },
-    vi: { t: 'Phiếu lương đã phát hành', s: `Phiếu lương tháng ${mo}/${y}`, b: 'Xem phiếu lương', th: 'Cảm ơn bạn, bạn đã vất vả rồi! Rất vui được làm việc cùng bạn!' },
+    zh: { t: '本月薪資單已發放', s: `${y}年${+mo}月 薪資單`, b: '查看我的薪資單', th: '謝謝你,辛苦了!\n很開心與你一起共事!' },
+    id: { t: 'Slip gaji sudah terbit', s: `Slip gaji ${mo}/${y}`, b: 'Lihat slip gaji', th: 'Terima kasih atas kerja kerasmu!\nSenang sekali bisa bekerja bersamamu!' },
+    vi: { t: 'Phiếu lương đã phát hành', s: `Phiếu lương tháng ${mo}/${y}`, b: 'Xem phiếu lương', th: 'Cảm ơn bạn, bạn đã vất vả rồi!\nRất vui được làm việc cùng bạn!' },
   }[lg] || null;
-  const L = T || { t: '本月薪資單已發放', s: `${y}年${+mo}月 薪資單`, b: '查看我的薪資單', th: '謝謝你,辛苦了!很開心與你一起共事!' };
+  const L = T || { t: '本月薪資單已發放', s: `${y}年${+mo}月 薪資單`, b: '查看我的薪資單', th: '謝謝你,辛苦了!\n很開心與你一起共事!' };
   const body = [
     { type: 'box', layout: 'horizontal', contents: [
       { type: 'text', text: '💰', size: '3xl', flex: 0, gravity: 'center' },
@@ -954,7 +954,7 @@ function slipCard_(lg, y, mo, alt) {
         { type: 'text', text: L.t, weight: 'bold', size: 'lg', wrap: true },
         { type: 'text', text: L.s, size: 'sm', color: '#888888', wrap: true },
         { type: 'text', text: L.th, size: 'sm', color: '#e8762c', weight: 'bold', wrap: true, margin: 'md' }] }] }];
-  if (lg !== 'zh') body.push({ type: 'text', text: `本月薪資單已發放(${y}年${+mo}月)。謝謝你,辛苦了!很開心與你一起共事!`, size: 'xs', color: '#aaaaaa', margin: 'md', wrap: true });
+  if (lg !== 'zh') body.push({ type: 'text', text: `本月薪資單已發放(${y}年${+mo}月)\n謝謝你,辛苦了!\n很開心與你一起共事!`, size: 'xs', color: '#aaaaaa', margin: 'md', wrap: true });
   return { type: 'flex', altText: alt, contents: { type: 'bubble',
     header: { type: 'box', layout: 'vertical', backgroundColor: '#e8762c', paddingAll: '12px', contents: [{ type: 'text', text: '佳麗果物股份有限公司', color: '#ffffff', weight: 'bold', size: 'sm' }] },
     body: { type: 'box', layout: 'vertical', contents: body },
