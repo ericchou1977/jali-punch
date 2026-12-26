@@ -817,7 +817,11 @@ function reminderTick() {
     const st = dayStatus_(emps, today, cfg);
     emps.forEach((e) => { const x = st[e.id]; if (e.uid && x.in && !x.out) pushTo_(cfg, e.uid, msg.out[langCode_(e.lang)]); });
   });
-  once('summary', cfg.summaryAt, () => sendSummary_(cfg, today));
+  // 今日出勤摘要:上班日到時間就發;休假日要等有人打卡才發(當天最晚檢查到 18:00)
+  if (cfg.summaryAt && hm >= cfg.summaryAt && hm <= '18:00') {
+    const k = 'rem_summary_' + today;
+    if (!props.getProperty(k) && sendSummary_(cfg, today) !== null) props.setProperty(k, '1');
+  }
   once('digest', cfg.digestAt, () => {
     const y = Utilities.formatDate(new Date(Date.now() - 86400000), TZ, 'yyyy/MM/dd');
     if (y < cfg.remindFrom) return;
@@ -919,7 +923,8 @@ function summaryData_(cfg, ds) {
 }
 function sendSummary_(cfg, ds, force) {
   const d = summaryData_(cfg, ds);
-  if (!force && !d.expected.length) return 0;  // 全廠休假日不發
+  if (!force && !d.expected.length && !d.arrived.length) return null;  // 休假日還沒人打卡:先不發,之後再檢查
+  const restDay = !d.expected.length;
   const wd = '日一二三四五六'[new Date(ds.replace(/\//g, '-') + 'T12:00:00+08:00').getDay()];
   const row = (icon, label, val, sub) => ({ type: 'box', layout: 'vertical', margin: 'lg', contents: [
     { type: 'box', layout: 'horizontal', contents: [
@@ -932,13 +937,13 @@ function sendSummary_(cfg, ds, force) {
       { type: 'text', text: '佳麗果物 今日出勤', color: '#ffffff', weight: 'bold', size: 'md' },
       { type: 'text', text: `${ds}(${wd}) ${now_().slice(11, 16)} 統計`, color: '#ffffff', size: 'xs' }] },
     body: { type: 'box', layout: 'vertical', contents: [
-      row('👥', '今日已到', d.arrived.length, `(應到 ${d.expected.length} 人,遲到 ${d.late.length} 人)`),
-      row('🌴', '今日請假', d.leave.length),
+      row('👥', restDay ? '今日加班' : '今日已到', d.arrived.length, restDay ? '(今天是休假日)' : `(應到 ${d.expected.length} 人,遲到 ${d.late.length} 人)`),
+      ...(restDay ? [] : [row('🌴', '今日請假', d.leave.length)]),
       { type: 'separator', margin: 'lg' }]
-      .concat(small('遲到', d.late), small('未到', d.absent), small('請假', d.leave)) },
+      .concat(restDay ? small('來加班', d.arrived) : small('遲到', d.late).concat(small('未到', d.absent), small('請假', d.leave))) },
     footer: { type: 'box', layout: 'vertical', contents: [
       { type: 'button', style: 'primary', color: '#e8762c', height: 'sm', action: { type: 'uri', label: '查看員工出勤', uri: 'https://liff.line.me/2013148281-QM52BPrH?tab=team' } }] } };
-  const alt = `今日已到 ${d.arrived.length} 人(應到 ${d.expected.length},遲到 ${d.late.length}),今日請假 ${d.leave.length} 人`;
+  const alt = restDay ? `休假日加班 ${d.arrived.length} 人` : `今日已到 ${d.arrived.length} 人(應到 ${d.expected.length},遲到 ${d.late.length}),今日請假 ${d.leave.length} 人`;
   let sent = 0;
   empRows_().filter((e) => e.uid && e.state === '核准' && cfg.summaryTo.includes(e.name)).forEach((e) => { pushMsg_(cfg, e.uid, [{ type: 'flex', altText: alt, contents: bubble }]); sent++; });
   return sent;
