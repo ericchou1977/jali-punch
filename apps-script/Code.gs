@@ -446,16 +446,7 @@ function notifyReviewers_(cfg, r, text) {
   const emps = empRows_();
   emps.filter((m) => m.uid && canReview_(m, r, cfg, emps)).forEach((m) => typeof text === 'string' ? pushTo_(cfg, m.uid, text) : pushMsg_(cfg, m.uid, [text]));
 }
-function pushTo_(cfg, to, text) {
-  if (!cfg.token || !to) return;
-  try {
-    UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
-      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-      headers: { Authorization: 'Bearer ' + cfg.token },
-      payload: JSON.stringify({ to, messages: [{ type: 'text', text }] }),
-    });
-  } catch (e) { /* 推播失敗不影響申請 */ }
-}
+function pushTo_(cfg, to, text) { return pushMsg_(cfg, to, [{ type: 'text', text }]); }
 
 /* ---------- 工具 ---------- */
 function withLock_(fn) { const l = LockService.getScriptLock(); l.waitLock(10000); try { return fn(); } finally { l.releaseLock(); } }
@@ -666,7 +657,7 @@ function uploadSlips(rows) {
       vi: `Phiếu lương tháng ${mo}/${y} đã phát hành. Nhấn menu "打卡" bên dưới → "Phiếu lương".` };
     let sent = 0;
     empRows_().filter((e) => e.uid && e.state === '核准' && (ids.has(e.id) || names.has(e.name))).forEach((e) => {
-      if (cfg.token) { pushMsg_(cfg, e.uid, [slipCard_(langCode_(e.lang), y, mo, msg[langCode_(e.lang)])]); sent++; }
+      if (cfg.token && pushMsg_(cfg, e.uid, [slipCard_(langCode_(e.lang), y, mo, msg[langCode_(e.lang)])]).ok) sent++;
     });
     return `已發布 ${ym} 薪資單,共 ${people} 人。` + (alUpd ? `<br>已更新 ${alUpd} 人的特休剩餘天數。` : '') + (cfg.token ? `<br>已用 LINE 通知 ${sent} 位員工。` : '<br>(設定裡沒有填 LINE 訊息 Token,所以沒有發通知,員工打開打卡頁「薪資單」就看得到。)') + '<br>可以關閉這個視窗了。';
   });
@@ -822,7 +813,7 @@ function reminderTick() {
   // 今日出勤摘要:上班日到時間就發;休假日要等有人打卡才發(當天最晚檢查到 18:00)
   if (cfg.summaryAt && hm >= cfg.summaryAt && hm <= '18:00') {
     const k = 'rem_summary_' + today;
-    if (!props.getProperty(k) && sendSummary_(cfg, today) !== null) props.setProperty(k, '1');
+    if (!props.getProperty(k)) { const n = sendSummary_(cfg, today); if (n) props.setProperty(k, '1'); }  // 發送失敗不標記,15 分鐘後再試
   }
   once('digest', cfg.digestAt, () => {
     const y = Utilities.formatDate(new Date(Date.now() - 86400000), TZ, 'yyyy/MM/dd');
@@ -907,8 +898,12 @@ function teamDay_(uid, req, cfg) {
 function sendSummaryNow() {
   const cfg = settings_();
   if (!cfg.token) return SpreadsheetApp.getUi().alert('設定裡沒有 LINE 訊息 Token,無法發送。');
-  const n = sendSummary_(cfg, now_().slice(0, 10), true);
-  SpreadsheetApp.getUi().alert(n ? `已發送給 ${n} 位主管。` : '沒有發送:「今日出勤摘要通知」裡的人還沒綁定 LINE。');
+  sendSummary_.last = [];
+  const n = sendSummary_(cfg, now_().slice(0, 10), true), res = sendSummary_.last || [];
+  const q = lineQuota_(cfg);
+  const lines = res.length ? res.map((x) => `${x.name}:${x.r.ok ? '✅ LINE 已收下' : '❌ ' + pushErrText_(x.r)}`) : ['「今日出勤摘要通知」裡的人都還沒綁定 LINE,沒有發送。'];
+  const quota = q.code === 200 ? `本月訊息額度:${q.type === 'limited' ? q.limit + ' 則' : '不限'},已用 ${q.used == null ? '?' : q.used} 則` : `查不到額度(代碼 ${q.code} ${q.err})`;
+  SpreadsheetApp.getUi().alert(`成功 ${n} 位 / 共 ${res.length} 位\n\n${lines.join('\n')}\n\n${quota}`);
 }
 // 休假日來上班的人:依當天加班申請分成 已核准 / 待審核 / 未申請
 function otStateOf_(empId, ds) {
@@ -961,8 +956,12 @@ function sendSummary_(cfg, ds, force) {
     footer: { type: 'box', layout: 'vertical', contents: [
       { type: 'button', style: 'primary', color: '#e8762c', height: 'sm', action: { type: 'uri', label: '查看員工出勤', uri: LIFF_URL + '?tab=team' } }] } };
   const alt = (d.expected.length ? `今日已到 ${d.arrived.length} 人(應到 ${d.expected.length},遲到 ${d.late.length}),今日請假 ${d.leave.length} 人` : '') + (ro.count ? `${d.expected.length ? ';' : ''}休假日加班 ${ro.count} 人${ro.none.length ? '(未申請 ' + ro.none.length + ' 人)' : ''}` : '');
-  let sent = 0;
-  empRows_().filter((e) => e.uid && e.state === '核准' && cfg.summaryTo.includes(e.name)).forEach((e) => { pushMsg_(cfg, e.uid, [{ type: 'flex', altText: alt || '今日出勤', contents: bubble }]); sent++; });
+  let sent = 0; const results = [];
+  empRows_().filter((e) => e.uid && e.state === '核准' && cfg.summaryTo.includes(e.name)).forEach((e) => {
+    const r = pushMsg_(cfg, e.uid, [{ type: 'flex', altText: alt || '今日出勤', contents: bubble }]);
+    results.push({ name: e.name, r }); if (r.ok) sent++;
+  });
+  sendSummary_.last = results;
   return sent;
 }
 
@@ -1022,14 +1021,35 @@ function otRemindCard_(lg, kind, wd, out, end) {
       { type: 'text', text: sub, size: 'sm', color: '#555555', wrap: true, margin: 'md' }] },
     footer: { type: 'box', layout: 'vertical', contents: [{ type: 'button', style: 'primary', color: KIND_COLOR.ot, height: 'sm', action: { type: 'uri', label: T.b, uri: LIFF_URL + '?tab=ot&date=' + wd.replace(/\//g, '-') } }] } } };
 }
+// 推播並回傳 LINE 實際的結果 { ok, code, msg };失敗會寫進「推播紀錄」工作表(不記 Token)
 function pushMsg_(cfg, to, messages) {
-  if (!cfg.token || !to) return;
+  if (!cfg.token || !to) return { ok: false, code: 0, msg: !cfg.token ? '沒有 Token' : '沒有 LINE 帳號' };
+  let res;
   try {
-    UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
+    const r = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       headers: { Authorization: 'Bearer ' + cfg.token }, payload: JSON.stringify({ to, messages }),
     });
-  } catch (e) { /* 推播失敗不影響其他功能 */ }
+    const code = r.getResponseCode();
+    res = { ok: code === 200, code, msg: code === 200 ? 'OK' : String(r.getContentText()).slice(0, 500) };
+  } catch (e) { res = { ok: false, code: -1, msg: String(e && e.message || e).slice(0, 300) }; }
+  if (!res.ok) try {
+    const ss = SpreadsheetApp.getActive(); let sh = ss.getSheetByName('推播紀錄');
+    if (!sh) { sh = ss.insertSheet('推播紀錄'); sh.appendRow(['時間', '對象', '代碼', 'LINE 回應']); sh.getRange(1, 1, 1, 4).setFontWeight('bold'); }
+    const emp = empRows_().find((e) => e.uid === to);
+    sh.appendRow([now_(), emp ? emp.name : to.slice(0, 6) + '…', res.code, res.msg]);
+  } catch (e) { /* 記錄失敗不影響其他功能 */ }
+  return res;
+}
+// 本月訊息額度 / 已用則數
+function lineQuota_(cfg) {
+  const get = (u) => { try { const r = UrlFetchApp.fetch(u, { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + cfg.token } }); return { code: r.getResponseCode(), j: JSON.parse(r.getContentText() || '{}') }; } catch (e) { return { code: -1, j: {} }; } };
+  const q = get('https://api.line.me/v2/bot/message/quota'), c = get('https://api.line.me/v2/bot/message/quota/consumption');
+  return { code: q.code, type: q.j.type, limit: q.j.value, used: c.j.totalUsage, err: q.code !== 200 ? (q.j.message || '') : '' };
+}
+function pushErrText_(r) {
+  const hint = r.code === 429 ? '本月免費訊息額度已用完(或發送太頻繁)' : r.code === 401 ? 'Token 錯誤或已失效,請重新發行並貼到設定' : r.code === 400 ? '訊息格式被 LINE 拒絕' : r.code === 403 ? '沒有權限' : r.code === 0 ? '' : '';
+  return `代碼 ${r.code}${hint ? '(' + hint + ')' : ''}:${r.msg}`;
 }
 
 // 薪資單發放通知卡片(員工自己的語言,附中文)
