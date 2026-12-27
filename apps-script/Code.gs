@@ -48,6 +48,7 @@ const DEFAULT_SETTINGS = [
   ['跨夜下班歸前一天(此時間以前的下班卡)', '05:00'],
   ['今日出勤摘要時間(空白=不發)', '09:30'],
   ['加班待審核彙總時間(空白=每件即時通知)', '18:30'],
+  ['訊息額度警示通知(姓名)', '周文國'],
   ['今日出勤摘要通知(姓名,逗號分隔)', '莊素女,周文國'],
   ['打卡時提醒申請加班(是/否)', '是'],
   ['出勤統計排除(姓名,逗號分隔;不列入摘要、缺卡清單、忘打卡提醒、員工出勤)', '周文國'],
@@ -112,7 +113,7 @@ function settings_() {
     otApprovers: names(m['加班審核人']), leaveApprovers: names(m['請假審核人']), leaveFirst: names(m['請假初審人']), otViewers: names(m['加班檢視人']),
     fixApprovers: names(m['補卡審核人']), remindFrom: normDate_(m['忘打卡提醒開始日']) || '2026/12/27',
     remindIn: normHM_(m['上班未打卡提醒時間']), remindOut: normHM_(m['下班未打卡提醒時間']), digestAt: normHM_(m['每日缺卡清單時間']), digestTo: names(m['缺卡清單通知']),
-    startTime: normHM_(m['上班時間']) || '08:00', ovn: normHM_(m['跨夜下班歸前一天']) || '05:00', summaryAt: normHM_(m['今日出勤摘要時間']), otDigestAt: m['加班待審核彙總時間'] === undefined ? '18:30' : normHM_(m['加班待審核彙總時間']), summaryTo: names(m['今日出勤摘要通知']), statExclude: names(m['出勤統計排除']), restOtRemind: String(m['打卡時提醒申請加班'] || '是').trim() !== '否',
+    startTime: normHM_(m['上班時間']) || '08:00', ovn: normHM_(m['跨夜下班歸前一天']) || '05:00', summaryAt: normHM_(m['今日出勤摘要時間']), quotaTo: names(m['訊息額度警示通知'] === undefined ? '周文國' : m['訊息額度警示通知']), otDigestAt: m['加班待審核彙總時間'] === undefined ? '18:30' : normHM_(m['加班待審核彙總時間']), summaryTo: names(m['今日出勤摘要通知']), statExclude: names(m['出勤統計排除']), restOtRemind: String(m['打卡時提醒申請加班'] || '是').trim() !== '否',
     holidays: new Set(String(m['國定假日'] || '').split(/[,,\s]+/).map(normDate_).filter(Boolean)),
   };
 }
@@ -822,6 +823,8 @@ function reminderTick() {
     const k = 'rem_otdigest_' + today;
     if (!props.getProperty(k)) { const n = sendOtDigest_(cfg); if (n !== 0) props.setProperty(k, '1'); }
   }
+  // 訊息額度警示:每天 12:00 檢查一次,本月用到 80%、95% 各通知一次
+  once('quota', '12:00', () => checkQuota_(cfg));
   once('digest', cfg.digestAt, () => {
     const y = Utilities.formatDate(new Date(Date.now() - 86400000), TZ, 'yyyy/MM/dd');
     if (y < cfg.remindFrom) return;
@@ -1087,6 +1090,16 @@ function lineQuota_(cfg) {
   const get = (u) => { try { const r = UrlFetchApp.fetch(u, { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + cfg.token } }); return { code: r.getResponseCode(), j: JSON.parse(r.getContentText() || '{}') }; } catch (e) { return { code: -1, j: {} }; } };
   const q = get('https://api.line.me/v2/bot/message/quota'), c = get('https://api.line.me/v2/bot/message/quota/consumption');
   return { code: q.code, type: q.j.type, limit: q.j.value, used: c.j.totalUsage, err: q.code !== 200 ? (q.j.message || '') : '' };
+}
+function checkQuota_(cfg) {
+  const q = lineQuota_(cfg);
+  if (q.code !== 200 || q.type !== 'limited' || !q.limit || q.used == null) return;
+  const pct = q.used / q.limit, ym = now_().slice(0, 7), props = PropertiesService.getScriptProperties();
+  const level = pct >= 0.95 ? '95' : pct >= 0.8 ? '80' : '';
+  if (!level || props.getProperty('quota_' + level + '_' + ym)) return;
+  props.setProperty('quota_' + level + '_' + ym, '1'); if (level === '95') props.setProperty('quota_80_' + ym, '1');
+  const text = `【LINE 訊息額度提醒】本月已用 ${q.used} / ${q.limit} 則(${Math.round(pct * 100)}%)。` + (level === '95' ? '快用完了,用完後所有通知都會發不出去,打卡和申請不受影響。' : '請留意,可考慮減少通知或升級方案。');
+  empRows_().filter((e) => e.uid && e.state === '核准' && cfg.quotaTo.includes(e.name)).forEach((e) => pushTo_(cfg, e.uid, text));
 }
 function pushErrText_(r) {
   const hint = r.code === 429 ? '本月免費訊息額度已用完(或發送太頻繁)' : r.code === 401 ? 'Token 錯誤或已失效,請重新發行並貼到設定' : r.code === 400 ? '訊息格式被 LINE 拒絕' : r.code === 403 ? '沒有權限' : r.code === 0 ? '' : '';
