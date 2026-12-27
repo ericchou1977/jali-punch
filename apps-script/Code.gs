@@ -47,6 +47,7 @@ const DEFAULT_SETTINGS = [
   ['上班時間(晚於此時間算遲到)', '08:00'],
   ['跨夜下班歸前一天(此時間以前的下班卡)', '05:00'],
   ['今日出勤摘要時間(空白=不發)', '09:30'],
+  ['加班待審核彙總時間(空白=每件即時通知)', '18:30'],
   ['今日出勤摘要通知(姓名,逗號分隔)', '莊素女,周文國'],
   ['打卡時提醒申請加班(是/否)', '是'],
   ['出勤統計排除(姓名,逗號分隔;不列入摘要、缺卡清單、忘打卡提醒、員工出勤)', '周文國'],
@@ -65,6 +66,7 @@ function onOpen() {
     .addItem('開啟忘打卡提醒', 'installReminders')
     .addItem('關閉忘打卡提醒', 'removeReminders')
     .addItem('立即發送今日出勤摘要(測試)', 'sendSummaryNow')
+    .addItem('立即發送待審核加班彙總(測試)', 'sendOtDigestNow')
     .addToUi();
 }
 
@@ -110,7 +112,7 @@ function settings_() {
     otApprovers: names(m['加班審核人']), leaveApprovers: names(m['請假審核人']), leaveFirst: names(m['請假初審人']), otViewers: names(m['加班檢視人']),
     fixApprovers: names(m['補卡審核人']), remindFrom: normDate_(m['忘打卡提醒開始日']) || '2026/12/27',
     remindIn: normHM_(m['上班未打卡提醒時間']), remindOut: normHM_(m['下班未打卡提醒時間']), digestAt: normHM_(m['每日缺卡清單時間']), digestTo: names(m['缺卡清單通知']),
-    startTime: normHM_(m['上班時間']) || '08:00', ovn: normHM_(m['跨夜下班歸前一天']) || '05:00', summaryAt: normHM_(m['今日出勤摘要時間']), summaryTo: names(m['今日出勤摘要通知']), statExclude: names(m['出勤統計排除']), restOtRemind: String(m['打卡時提醒申請加班'] || '是').trim() !== '否',
+    startTime: normHM_(m['上班時間']) || '08:00', ovn: normHM_(m['跨夜下班歸前一天']) || '05:00', summaryAt: normHM_(m['今日出勤摘要時間']), otDigestAt: m['加班待審核彙總時間'] === undefined ? '18:30' : normHM_(m['加班待審核彙總時間']), summaryTo: names(m['今日出勤摘要通知']), statExclude: names(m['出勤統計排除']), restOtRemind: String(m['打卡時提醒申請加班'] || '是').trim() !== '否',
     holidays: new Set(String(m['國定假日'] || '').split(/[,,\s]+/).map(normDate_).filter(Boolean)),
   };
 }
@@ -299,7 +301,7 @@ function requestOT_(uid, req, cfg) {
   return withLock_(() => {
     const no = nextNo_(SHEET.OT, 'OT');
     sh_(SHEET.OT).appendRow([no, now_(), "'" + emp.id, emp.name, "'" + date, "'" + start, "'" + end, content, '待審核', '', '', '']);
-    notifyReviewers_(cfg, { kind: 'ot', empId: emp.id }, reviewCard_('ot', '加班申請', emp, [['日期', date], ['時間', `${start}~${end}`], ['內容', content]], no));
+    if (!cfg.otDigestAt) notifyReviewers_(cfg, { kind: 'ot', empId: emp.id }, reviewCard_('ot', '加班申請', emp, [['日期', date], ['時間', `${start}~${end}`], ['內容', content]], no));
     return { ok: true, no, requests: myRequests_(emp.id) };
   });
 }
@@ -421,7 +423,7 @@ function review_(uid, req, cfg) {
     }
     const who = f.state === '初審通過' && f.reviewer ? f.reviewer + '→' + m.name : m.name;
     f.sh.getRange(f.row, f.stateCol, 1, 4).setValues([[ok ? '核准' : '退回', who, now_(), note]]);
-    if (target) pushMsg_(cfg, target.uid, [resultCard_(f, ok ? '核准' : '退回', m.name, note, langCode_(target.lang))]);
+    if (target && !(f.kind === 'ot' && ok && cfg.otDigestAt)) pushMsg_(cfg, target.uid, [resultCard_(f, ok ? '核准' : '退回', m.name, note, langCode_(target.lang))]);
     const pl = pendingList_(uid, cfg);
     return { ok: true, items: pl.items, watch: pl.watch };
   });
@@ -815,6 +817,11 @@ function reminderTick() {
     const k = 'rem_summary_' + today;
     if (!props.getProperty(k)) { const n = sendSummary_(cfg, today); if (n) props.setProperty(k, '1'); }  // 發送失敗不標記,15 分鐘後再試
   }
+  // 待審核加班彙總:每天固定時間發一張給能審的人(省訊息則數);發送失敗 15 分鐘後再試
+  if (cfg.otDigestAt && hm >= cfg.otDigestAt && toMin_(hm) - toMin_(cfg.otDigestAt) <= 180) {
+    const k = 'rem_otdigest_' + today;
+    if (!props.getProperty(k)) { const n = sendOtDigest_(cfg); if (n !== 0) props.setProperty(k, '1'); }
+  }
   once('digest', cfg.digestAt, () => {
     const y = Utilities.formatDate(new Date(Date.now() - 86400000), TZ, 'yyyy/MM/dd');
     if (y < cfg.remindFrom) return;
@@ -1020,6 +1027,40 @@ function otRemindCard_(lg, kind, wd, out, end) {
       { type: 'text', text: '⏰ ' + title, weight: 'bold', size: 'lg', wrap: true },
       { type: 'text', text: sub, size: 'sm', color: '#555555', wrap: true, margin: 'md' }] },
     footer: { type: 'box', layout: 'vertical', contents: [{ type: 'button', style: 'primary', color: KIND_COLOR.ot, height: 'sm', action: { type: 'uri', label: T.b, uri: LIFF_URL + '?tab=ot&date=' + wd.replace(/\//g, '-') } }] } } };
+}
+// 待審核加班彙總卡片。回傳:null=沒有待審核(不用發),否則=成功發送的人數
+function sendOtDigest_(cfg) {
+  const pend = reqRows_(SHEET.OT).filter((r) => r.state === '待審核').sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  if (!pend.length) return null;
+  const emps = empRows_();
+  let sent = 0, tried = 0;
+  emps.filter((m) => m.uid && m.state === '核准').forEach((m) => {
+    const mine = pend.filter((r) => canReview_(m, r, cfg, emps));
+    if (!mine.length) return;
+    tried++;
+    const color = KIND_COLOR.ot, show = mine.slice(0, 15);
+    const rows = show.map((r) => ({ type: 'box', layout: 'vertical', margin: 'md', contents: [
+      { type: 'box', layout: 'horizontal', contents: [
+        { type: 'text', text: r.name, weight: 'bold', size: 'sm', flex: 4 },
+        { type: 'text', text: `${r.date.slice(5)} ${r.start}~${r.end}`, size: 'sm', color: '#555555', align: 'end', flex: 6 }] },
+      { type: 'text', text: String(r.content || '-'), size: 'xs', color: '#888888', wrap: true }] }));
+    if (mine.length > show.length) rows.push({ type: 'text', text: `…還有 ${mine.length - show.length} 件`, size: 'sm', color: '#888888', margin: 'md' });
+    const bubble = { type: 'bubble',
+      header: { type: 'box', layout: 'vertical', backgroundColor: color, paddingAll: '14px', contents: [
+        { type: 'text', text: `${KIND_ICON.ot} 待審核加班 ${mine.length} 件`, color: '#ffffff', weight: 'bold', size: 'lg' },
+        { type: 'text', text: `${now_().slice(0, 16)} 彙總`, color: '#ffffffcc', size: 'xs' }] },
+      body: { type: 'box', layout: 'vertical', contents: [{ type: 'separator' }].concat(rows) },
+      footer: { type: 'box', layout: 'vertical', contents: [
+        { type: 'button', style: 'primary', color, height: 'sm', action: { type: 'uri', label: '前往審核', uri: LIFF_URL + '?tab=review' } }] } };
+    if (pushMsg_(cfg, m.uid, [{ type: 'flex', altText: `待審核加班 ${mine.length} 件`, contents: bubble }]).ok) sent++;
+  });
+  return tried ? sent : null;
+}
+function sendOtDigestNow() {
+  const cfg = settings_();
+  if (!cfg.token) return SpreadsheetApp.getUi().alert('設定裡沒有 LINE 訊息 Token,無法發送。');
+  const n = sendOtDigest_(cfg);
+  SpreadsheetApp.getUi().alert(n === null ? '目前沒有待審核的加班,不用發。' : `已成功發送給 ${n} 位審核人。失敗的原因會記在「推播紀錄」工作表。`);
 }
 // 推播並回傳 LINE 實際的結果 { ok, code, msg };失敗會寫進「推播紀錄」工作表(不記 Token)
 function pushMsg_(cfg, to, messages) {
