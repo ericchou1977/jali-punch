@@ -47,7 +47,7 @@ const DEFAULT_SETTINGS = [
   ['上班時間(晚於此時間算遲到)', '08:00'],
   ['跨夜下班歸前一天(此時間以前的下班卡)', '05:00'],
   ['今日出勤摘要時間(空白=不發)', '09:30'],
-  ['加班待審核彙總時間(空白=每件即時通知)', '18:30'],
+  ['加班待審核彙總時間(空白=每件即時通知)', '20:00'],
   ['訊息額度警示通知(姓名)', '周文國'],
   ['不算加班人員(姓名,逗號分隔)', '莊素女,吳建康'],
   ['去年未休期限(yyyy/MM/dd)', '2027/06/30'],
@@ -116,7 +116,7 @@ function settings_() {
     otApprovers: names(m['加班審核人']), leaveApprovers: names(m['請假審核人']), leaveFirst: names(m['請假初審人']), otViewers: names(m['加班檢視人']),
     fixApprovers: names(m['補卡審核人']), remindFrom: normDate_(m['忘打卡提醒開始日']) || '2026/12/27',
     remindIn: normHM_(m['上班未打卡提醒時間']), remindOut: normHM_(m['下班未打卡提醒時間']), digestAt: normHM_(m['每日缺卡清單時間']), digestTo: names(m['缺卡清單通知']),
-    startTime: normHM_(m['上班時間']) || '08:00', ovn: normHM_(m['跨夜下班歸前一天']) || '05:00', summaryAt: normHM_(m['今日出勤摘要時間']), consentOn: String(m['特休延休同意書'] || '關').trim() === '開', carryUntil: m['去年未休期限'] === undefined ? '2027/06/30' : normDate_(m['去年未休期限']), noOT: names(m['不算加班人員'] === undefined ? '莊素女,吳建康' : m['不算加班人員']), quotaTo: names(m['訊息額度警示通知'] === undefined ? '周文國' : m['訊息額度警示通知']), otDigestAt: m['加班待審核彙總時間'] === undefined ? '18:30' : normHM_(m['加班待審核彙總時間']), summaryTo: names(m['今日出勤摘要通知']), statExclude: names(m['出勤統計排除']), restOtRemind: String(m['打卡時提醒申請加班'] || '是').trim() !== '否',
+    startTime: normHM_(m['上班時間']) || '08:00', ovn: normHM_(m['跨夜下班歸前一天']) || '05:00', summaryAt: normHM_(m['今日出勤摘要時間']), consentOn: String(m['特休延休同意書'] || '關').trim() === '開', carryUntil: m['去年未休期限'] === undefined ? '2027/06/30' : normDate_(m['去年未休期限']), noOT: names(m['不算加班人員'] === undefined ? '莊素女,吳建康' : m['不算加班人員']), quotaTo: names(m['訊息額度警示通知'] === undefined ? '周文國' : m['訊息額度警示通知']), otDigestAt: m['加班待審核彙總時間'] === undefined ? '20:00' : normHM_(m['加班待審核彙總時間']), summaryTo: names(m['今日出勤摘要通知']), statExclude: names(m['出勤統計排除']), restOtRemind: String(m['打卡時提醒申請加班'] || '是').trim() !== '否',
     holidays: new Set(String(m['國定假日'] || '').split(/[,,\s]+/).map(normDate_).filter(Boolean)),
   };
 }
