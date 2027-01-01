@@ -465,7 +465,7 @@ function attRows(a, ro) {
     else main = `${L.in} ${inT || (d.missIn ? `<span class="miss">${L.missIn}</span>` : '—')} / ${L.out} ${outT || (d.missOut ? `<span class="miss">${L.missOut}</span>` : '—')}`;
     const extra = [!none && (d.rest || HOLIDAYS[d.date]) ? dayOff : '', ...(none ? [] : d.leave.map(lvTxt)), ...d.ot.map((x) => `${L.otTag} ${x}`)].filter(Boolean).join(' · ');
     const key = d.date;
-    const otFlag = otMark(!none && (d.rest || HOLIDAYS[d.date]) && !d.ot.length, d.otPend, L);
+    const otFlag = otMark(!a.noOT && !none && (d.rest || HOLIDAYS[d.date]) && !d.ot.length, d.otPend, L);
     return `<div class="d"><div class="top"><b class="dt">${d.date.slice(5)} <span class="wd">(${wdName(d.wd)})</span></b>
       <span class="tm">${main}</span></div>
       ${extra || otFlag ? `<div class="small">${esc(extra)}${otFlag}</div>` : ''}
@@ -527,7 +527,7 @@ function renderTeam() {
     else if (none && x.rest) main = `<span class="small" style="font-size:14px">${esc(hol || L.restDay)}</span>`;
     else main = `${inT || (x.missIn ? `<span class="miss">${L.missIn}</span>` : '—')} ~ ${outT || (x.missOut ? `<span class="miss">${L.missOut}</span>` : '—')}`;
     const extra = [!none && x.rest ? (hol || L.restDay) : '', ...(none ? [] : x.leave.map(lvTxt)), ...x.ot.map((o) => `${L.otTag} ${o}`)].filter(Boolean).join(' · ');
-    const otFlag = otMark(!none && x.rest && !x.ot.length, x.otPend, L);
+    const otFlag = otMark(!x.noOT && !none && x.rest && !x.ot.length, x.otPend, L);
     return `<div class="d"><div class="top"><button class="link dt" style="font-size:15px;font-weight:bold;color:#333;text-decoration:none" data-emp="${esc(x.empId)}"><span style="font-weight:normal;color:#888;font-variant-numeric:tabular-nums">${esc(x.empId)}</span> ${esc(x.name)}</button><span class="tm">${main}</span></div>${extra || otFlag ? `<div class="small">${esc(extra)}${otFlag}</div>` : ''}</div>`;
   }).join('');
   $('#app').innerHTML = `<div class="card att"><h3>${L.team}</h3>

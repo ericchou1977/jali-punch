@@ -49,6 +49,7 @@ const DEFAULT_SETTINGS = [
   ['今日出勤摘要時間(空白=不發)', '09:30'],
   ['加班待審核彙總時間(空白=每件即時通知)', '18:30'],
   ['訊息額度警示通知(姓名)', '周文國'],
+  ['不算加班人員(姓名,逗號分隔)', '莊素女'],
   ['今日出勤摘要通知(姓名,逗號分隔)', '莊素女,周文國'],
   ['打卡時提醒申請加班(是/否)', '是'],
   ['出勤統計排除(姓名,逗號分隔;不列入摘要、缺卡清單、忘打卡提醒、員工出勤)', '周文國'],
@@ -113,7 +114,7 @@ function settings_() {
     otApprovers: names(m['加班審核人']), leaveApprovers: names(m['請假審核人']), leaveFirst: names(m['請假初審人']), otViewers: names(m['加班檢視人']),
     fixApprovers: names(m['補卡審核人']), remindFrom: normDate_(m['忘打卡提醒開始日']) || '2026/12/27',
     remindIn: normHM_(m['上班未打卡提醒時間']), remindOut: normHM_(m['下班未打卡提醒時間']), digestAt: normHM_(m['每日缺卡清單時間']), digestTo: names(m['缺卡清單通知']),
-    startTime: normHM_(m['上班時間']) || '08:00', ovn: normHM_(m['跨夜下班歸前一天']) || '05:00', summaryAt: normHM_(m['今日出勤摘要時間']), quotaTo: names(m['訊息額度警示通知'] === undefined ? '周文國' : m['訊息額度警示通知']), otDigestAt: m['加班待審核彙總時間'] === undefined ? '18:30' : normHM_(m['加班待審核彙總時間']), summaryTo: names(m['今日出勤摘要通知']), statExclude: names(m['出勤統計排除']), restOtRemind: String(m['打卡時提醒申請加班'] || '是').trim() !== '否',
+    startTime: normHM_(m['上班時間']) || '08:00', ovn: normHM_(m['跨夜下班歸前一天']) || '05:00', summaryAt: normHM_(m['今日出勤摘要時間']), noOT: names(m['不算加班人員'] === undefined ? '莊素女' : m['不算加班人員']), quotaTo: names(m['訊息額度警示通知'] === undefined ? '周文國' : m['訊息額度警示通知']), otDigestAt: m['加班待審核彙總時間'] === undefined ? '18:30' : normHM_(m['加班待審核彙總時間']), summaryTo: names(m['今日出勤摘要通知']), statExclude: names(m['出勤統計排除']), restOtRemind: String(m['打卡時提醒申請加班'] || '是').trim() !== '否',
     holidays: new Set(String(m['國定假日'] || '').split(/[,,\s]+/).map(normDate_).filter(Boolean)),
   };
 }
@@ -758,7 +759,7 @@ function attendance_(uid, req, cfg) {
     d.wd = '日一二三四五六'[new Date(ds.replace(/\//g, '-') + 'T12:00:00+08:00').getDay()];
     list.push(d);
   }
-  return { ok: true, month: ym, months, days: list.reverse(), empId: emp.id, name: emp.name };
+  return { ok: true, month: ym, months, days: list.reverse(), empId: emp.id, name: emp.name, noOT: cfg.noOT.includes(emp.name) };
 }
 
 /* ---------- 公告:今天在開始~結束日期內的公告,印尼/越南文空白會自動翻譯並存回 ---------- */
@@ -881,7 +882,7 @@ function teamDay_(uid, req, cfg) {
   let ds = normDate_(req.date) || today; if (ds > today) ds = today;
   const emps = empRows_().filter((e) => e.state !== '停用' && !cfg.statExclude.includes(e.name));
   const rows = {};
-  emps.forEach((e) => (rows[e.id] = { empId: e.id, name: e.name, dept: e.dept, rest: isRestDay_(e, ds, cfg), in: '', out: '', fixIn: null, fixOut: null, leave: [], ot: [] }));
+  emps.forEach((e) => (rows[e.id] = { empId: e.id, name: e.name, dept: e.dept, noOT: cfg.noOT.includes(e.name), rest: isRestDay_(e, ds, cfg), in: '', out: '', fixIn: null, fixOut: null, leave: [], ot: [] }));
   const log = sh_(SHEET.LOG), n = log.getLastRow();
   if (n >= 2) log.getRange(2, 1, n - 1, 9).getValues().forEach((r) => {
     const x = rows[String(r[1])]; if (!x || r[8] !== '成功') return;
@@ -929,7 +930,7 @@ function summaryData_(cfg, ds) {
   emps.forEach((e) => {
     const x = st[e.id];
     if (!x.rest && x.leaveH > 0) leave.push(`${e.name}(${x.leaveH >= 8 ? '整天' : x.leaveH + 'h'})`);
-    if (x.rest) { if (x.in || x.out) restOT[otStateOf_(e.id, ds)].push(e.name); return; }  // 自己的休假日來上班 → 休假日加班
+    if (x.rest) { if ((x.in || x.out) && !cfg.noOT.includes(e.name)) restOT[otStateOf_(e.id, ds)].push(e.name); return; }  // 不算加班的人不列  // 自己的休假日來上班 → 休假日加班
     if (x.work) expected.push(e.name);
     if (x.in) { arrived.push(e.name); if (x.work && x.inAt > cfg.startTime) late.push(`${e.name} ${x.inAt}`); }
     else if (x.work) absent.push(e.name);
@@ -982,7 +983,7 @@ function sendSummary_(cfg, ds, force) {
  * 凌晨(跨夜)的下班卡算前一天。 */
 function restOtRemind_(emp, cfg, t, type) {
   const w = workOf_(t, type, cfg), wd = w.date;
-  if (!cfg.restOtRemind || !cfg.token || !emp.uid || wd < cfg.remindFrom || cfg.statExclude.includes(emp.name)) return;
+  if (!cfg.restOtRemind || !cfg.token || !emp.uid || wd < cfg.remindFrom || cfg.statExclude.includes(emp.name) || cfg.noOT.includes(emp.name)) return;
   const toMin = (hm) => +hm.slice(0, 2) * 60 + +hm.slice(3, 5);
   let kind, outHM = '', reqEnd = '';
   if (isRestDay_(emp, wd, cfg)) {
