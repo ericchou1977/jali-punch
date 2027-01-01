@@ -101,7 +101,7 @@ const T = {
     att: '我的出勤', fixIn: '補上班卡', fixOut: '補下班卡', fixT: '補卡', fixTime: '實際時間', fixReason: '原因(必填)', fixReasonPh: '例如:忘記打卡、手機沒電', needReason: '請填寫原因', fixRange: '只能補最近 31 天內、今天以前的卡', fixDup: '這一天已經申請過同樣的補卡了', missIn: '缺上班卡', missOut: '缺下班卡', restDay: '例假日', holiday: '國定假日', fixTag: '補', noDays: '這個月還沒有出勤紀錄', notice: '公告', otTag: '加班', noOt: '未申請加班', otPend: '加班待審核', fixOther: '其他日期補卡', date: '日期', action: '補哪一個', fixHint: '忘了打卡?按下面紅色按鈕申請補卡,主管核准後就會算進出勤。',
     states: { 待審核: '待審核', 初審通過: '初審通過,待核准', 核准: '核准', 退回: '退回', 取消: '已取消' },
     cancel: '取消申請', approve: '核准', reject: '退回', noteQ: '退回原因(可空白)', noPending: '目前沒有待審核的申請',
-    noReq: '最近沒有申請紀錄', watchT: '加班動態(只能查看)', alRemain: '特休剩餘', alNote: (d) => `(計算至 ${d},已扣除申請中的特休)`, alShort: (r, n) => `特休剩餘 ${r} 天,這次申請需要 ${n} 天,不夠喔。`, dayU: '天', reviewer: '審核', h: '小時', error: '發生錯誤,請稍後再試:', reviewed: '已處理',
+    noReq: '最近沒有申請紀錄', watchT: '加班動態(只能查看)', alRemain: '特休剩餘', alCarry: '去年未休', alCur: '今年特休', alTotal: '合計可休', alDue: (d) => `${d} 前要休完`, rejWhy: '退回原因', alNote: (d) => `(計算至 ${d},已扣除申請中的特休)`, alShort: (r, n) => `特休剩餘 ${r} 天,這次申請需要 ${n} 天,不夠喔。`, dayU: '天', reviewer: '審核', h: '小時', error: '發生錯誤,請稍後再試:', reviewed: '已處理',
   },
   id: {
     punch: 'Absen', ot: 'Lembur', leave: 'Cuti/Izin', mine: 'Pengajuan', salary: 'Slip Gaji', review: 'Persetujuan',
@@ -124,7 +124,7 @@ const T = {
     att: 'Kehadiran', fixIn: 'Koreksi masuk', fixOut: 'Koreksi pulang', fixT: 'Koreksi absen', fixTime: 'Jam sebenarnya', fixReason: 'Alasan (wajib)', fixReasonPh: 'Contoh: lupa absen, HP mati', needReason: 'Alasan wajib diisi', fixRange: 'Hanya bisa koreksi 31 hari terakhir, sampai hari ini', fixDup: 'Koreksi untuk hari ini sudah diajukan', missIn: 'Tidak absen masuk', missOut: 'Tidak absen pulang', restDay: 'Libur mingguan', holiday: 'Libur nasional', fixTag: 'koreksi', noDays: 'Belum ada catatan bulan ini', notice: 'Pengumuman', otTag: 'Lembur', noOt: 'Belum ajukan lembur', otPend: 'Lembur menunggu persetujuan', fixOther: 'Koreksi tanggal lain', date: 'Tanggal', action: 'Jenis', fixHint: 'Lupa absen? Tekan tombol merah untuk ajukan koreksi. Setelah disetujui atasan, akan dihitung.',
     states: { 待審核: 'Menunggu', 初審通過: 'Lolos tahap 1, menunggu', 核准: 'Disetujui', 退回: 'Ditolak', 取消: 'Dibatalkan' },
     cancel: 'Batalkan', approve: 'Setujui', reject: 'Tolak', noteQ: 'Alasan ditolak (boleh kosong)', noPending: 'Tidak ada pengajuan',
-    noReq: 'Belum ada pengajuan', watchT: 'Daftar lembur (lihat saja)', alRemain: 'Sisa cuti tahunan', alNote: (d) => `(per ${d}, sudah dikurangi pengajuan)`, alShort: (r, n) => `Sisa cuti tahunan ${r} hari, pengajuan ini butuh ${n} hari. Tidak cukup.`, dayU: 'hari', reviewer: 'Oleh', h: 'jam', error: 'Terjadi kesalahan, coba lagi: ', reviewed: 'Selesai',
+    noReq: 'Belum ada pengajuan', watchT: 'Daftar lembur (lihat saja)', alRemain: 'Sisa cuti tahunan', alCarry: 'Sisa cuti tahun lalu', alCur: 'Cuti tahun ini', alTotal: 'Total bisa diambil', alDue: (d) => `harus diambil sebelum ${d}`, rejWhy: 'Alasan ditolak', alNote: (d) => `(per ${d}, sudah dikurangi pengajuan)`, alShort: (r, n) => `Sisa cuti tahunan ${r} hari, pengajuan ini butuh ${n} hari. Tidak cukup.`, dayU: 'hari', reviewer: 'Oleh', h: 'jam', error: 'Terjadi kesalahan, coba lagi: ', reviewed: 'Selesai',
   },
   vi: {
     punch: 'Chấm công', ot: 'Tăng ca', leave: 'Xin nghỉ', mine: 'Đơn của tôi', salary: 'Phiếu lương', review: 'Duyệt đơn',
@@ -147,7 +147,7 @@ const T = {
     att: 'Chuyên cần của tôi', fixIn: 'Bổ sung vào ca', fixOut: 'Bổ sung tan ca', fixT: 'Bổ sung chấm công', fixTime: 'Giờ thực tế', fixReason: 'Lý do (bắt buộc)', fixReasonPh: 'Ví dụ: quên chấm công, điện thoại hết pin', needReason: 'Hãy nhập lý do', fixRange: 'Chỉ bổ sung được trong 31 ngày gần nhất, đến hôm nay', fixDup: 'Ngày này đã xin bổ sung rồi', missIn: 'Thiếu vào ca', missOut: 'Thiếu tan ca', restDay: 'Ngày nghỉ tuần', holiday: 'Ngày lễ', fixTag: 'bổ sung', noDays: 'Tháng này chưa có dữ liệu', notice: 'Thông báo', otTag: 'Tăng ca', noOt: 'Chưa xin tăng ca', otPend: 'Tăng ca chờ duyệt', fixOther: 'Bổ sung ngày khác', date: 'Ngày', action: 'Loại', fixHint: 'Quên chấm công? Nhấn nút đỏ để xin bổ sung. Quản lý duyệt xong sẽ được tính.',
     states: { 待審核: 'Chờ duyệt', 初審通過: 'Đã duyệt bước 1, chờ duyệt', 核准: 'Đã duyệt', 退回: 'Từ chối', 取消: 'Đã hủy' },
     cancel: 'Hủy đơn', approve: 'Duyệt', reject: 'Từ chối', noteQ: 'Lý do từ chối (có thể bỏ trống)', noPending: 'Không có đơn chờ duyệt',
-    noReq: 'Chưa có đơn nào', watchT: 'Danh sách tăng ca (chỉ xem)', alRemain: 'Phép năm còn lại', alNote: (d) => `(tính đến ${d}, đã trừ đơn đang xin)`, alShort: (r, n) => `Phép năm còn ${r} ngày, đơn này cần ${n} ngày. Không đủ.`, dayU: 'ngày', reviewer: 'Người duyệt', h: 'giờ', error: 'Có lỗi, hãy thử lại: ', reviewed: 'Đã xử lý',
+    noReq: 'Chưa có đơn nào', watchT: 'Danh sách tăng ca (chỉ xem)', alRemain: 'Phép năm còn lại', alCarry: 'Phép năm ngoái còn lại', alCur: 'Phép năm nay', alTotal: 'Tổng có thể nghỉ', alDue: (d) => `phải nghỉ trước ${d}`, rejWhy: 'Lý do từ chối', alNote: (d) => `(tính đến ${d}, đã trừ đơn đang xin)`, alShort: (r, n) => `Phép năm còn ${r} ngày, đơn này cần ${n} ngày. Không đủ.`, dayU: 'ngày', reviewer: 'Người duyệt', h: 'giờ', error: 'Có lỗi, hãy thử lại: ', reviewed: 'Đã xử lý',
   },
 };
 const LEAVE_TYPES = ['特休', '病假', '事假', '加班換休', '公假', '婚假', '喪假', '產假', '生理假', '其他'];
@@ -256,7 +256,14 @@ function noticeHtml() {
 }
 function alHtml() {
   const L = t(), a = me && me.al; if (!a) return '';
-  return `<div class="card"><div class="rows"><div><span>${L.alRemain}</span><b>${a.remain} ${L.dayU}</b></div></div><div class="small">${L.alNote(esc(a.asOf || ''))}</div></div>`;
+  if (a.carry === null || a.carry === undefined)
+    return `<div class="card"><div class="rows"><div><span>${L.alRemain}</span><b>${a.remain} ${L.dayU}</b></div></div><div class="small">${L.alNote(esc(a.asOf || ''))}</div></div>`;
+  // 有去年未休:分開顯示去年(註明期限)、今年、合計
+  return `<div class="card"><div class="rows">
+    ${a.carry > 0 ? `<div><span>${L.alCarry}<br><span class="small" style="border:0;margin:0;padding:0;color:#d64545">${L.alDue(esc(a.carryUntil || ''))}</span></span><b>${a.carry} ${L.dayU}</b></div>` : ''}
+    <div><span>${L.alCur}</span><b>${a.cur} ${L.dayU}</b></div>
+    <div><span><b>${L.alTotal}</b></span><b>${a.remain} ${L.dayU}</b></div></div>
+    <div class="small">${L.alNote(esc(a.asOf || ''))}</div></div>`;
 }
 function tick() {
   const c = $('#clock'); if (!c) return;
@@ -329,7 +336,8 @@ function reqHtml(r, acts) {
   return `<div class="req"><div class="top"><span>${head}</span><span class="st st-${esc(r.state)}">${L.states[r.state] || esc(r.state)}</span></div>
     ${acts === 'review' || acts === 'watch' ? `<div><b>${esc(r.name)}</b> <span class="small">${esc(r.empId)}</span></div>` : ''}
     <div>${esc(r.kind === 'ot' ? r.content : r.reason)}</div>
-    <div class="small">${esc(r.no)} · ${esc(r.applied.slice(5, 16))}${r.reviewer ? ` · ${L.reviewer}:${esc(r.reviewer)}` : ''}${r.note ? ` · ${esc(r.note)}` : ''}</div>
+    <div class="small">${esc(r.no)} · ${esc(r.applied.slice(5, 16))}${r.reviewer ? ` · ${L.reviewer}:${esc(r.reviewer)}` : ''}${r.note && r.state !== '退回' ? ` · ${esc(r.note)}` : ''}</div>
+    ${r.state === '退回' && r.note ? `<div style="color:#d64545;font-weight:bold">${L.rejWhy}${lang === "zh" || !lang ? "：" : ": "}${esc(r.note)}</div>` : ''}
     ${acts === 'mine' && (r.state === '待審核' || r.state === '初審通過') ? `<button class="link" data-cancel="${esc(r.no)}">${L.cancel}</button>` : ''}
     ${acts === 'review' ? `<div class="acts"><button style="background:var(--ok)" data-ok="${esc(r.no)}">${L.approve}</button><button style="background:var(--bad)" data-no="${esc(r.no)}">${L.reject}</button></div>` : ''}
   </div>`;

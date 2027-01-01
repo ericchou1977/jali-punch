@@ -16,14 +16,14 @@ const TZ = 'Asia/Taipei';
 const SHEET = { SET: '設定', EMP: '員工', LOG: '打卡紀錄', OT: '加班申請', LV: '請假申請', FIX: '補卡申請', ANN: '公告', SLIP: '薪資單', PUB: '薪資單發布' };
 const SLIP_HEAD = ['月份', '編號', '姓名', '區塊', '順序', '項目_中', '項目_印尼', '項目_越南', '數值', '單位'];
 const HEAD = {
-  EMP: ['編號', '姓名', '部門', '語言', '角色', '固定休假日', 'LINE綁定ID', '狀態', '申請時間', '特休剩餘(天)', '特休計算至'],
+  EMP: ['編號', '姓名', '部門', '語言', '角色', '固定休假日', 'LINE綁定ID', '狀態', '申請時間', '特休剩餘(天)', '特休計算至', '去年未休(天)'],
   LOG: ['時間', '員工編號', '員工姓名', '動作', '緯度', '經度', '距離(公尺)', '定位誤差(公尺)', '結果', '方式'],
   OT: ['單號', '申請時間', '員工編號', '員工姓名', '加班日期', '開始', '結束', '加班內容', '狀態', '審核人', '審核時間', '審核備註'],
   LV: ['單號', '申請時間', '員工編號', '員工姓名', '假別', '開始日期', '結束日期', '每日時數', '原因', '狀態', '審核人', '審核時間', '審核備註'],
   FIX: ['單號', '申請時間', '員工編號', '員工姓名', '日期', '動作', '時間', '原因', '狀態', '審核人', '審核時間', '審核備註'],
   ANN: ['開始日期', '結束日期', '公告內容(中文)', '印尼文(空白=自動翻譯)', '越南文(空白=自動翻譯)'],
 };
-const E = { id: 0, name: 1, dept: 2, lang: 3, role: 4, rest: 5, uid: 6, state: 7, applied: 8, al: 9, alAsOf: 10 };
+const E = { id: 0, name: 1, dept: 2, lang: 3, role: 4, rest: 5, uid: 6, state: 7, applied: 8, al: 9, alAsOf: 10, alCarry: 11 };
 const DEFAULT_SETTINGS = [
   ['工廠緯度', ''],
   ['工廠經度', ''],
@@ -50,6 +50,7 @@ const DEFAULT_SETTINGS = [
   ['加班待審核彙總時間(空白=每件即時通知)', '18:30'],
   ['訊息額度警示通知(姓名)', '周文國'],
   ['不算加班人員(姓名,逗號分隔)', '莊素女,吳建康'],
+  ['去年未休期限(yyyy/MM/dd)', '2027/06/30'],
   ['今日出勤摘要通知(姓名,逗號分隔)', '莊素女,周文國'],
   ['打卡時提醒申請加班(是/否)', '是'],
   ['出勤統計排除(姓名,逗號分隔;不列入摘要、缺卡清單、忘打卡提醒、員工出勤)', '周文國'],
@@ -114,7 +115,7 @@ function settings_() {
     otApprovers: names(m['加班審核人']), leaveApprovers: names(m['請假審核人']), leaveFirst: names(m['請假初審人']), otViewers: names(m['加班檢視人']),
     fixApprovers: names(m['補卡審核人']), remindFrom: normDate_(m['忘打卡提醒開始日']) || '2026/12/27',
     remindIn: normHM_(m['上班未打卡提醒時間']), remindOut: normHM_(m['下班未打卡提醒時間']), digestAt: normHM_(m['每日缺卡清單時間']), digestTo: names(m['缺卡清單通知']),
-    startTime: normHM_(m['上班時間']) || '08:00', ovn: normHM_(m['跨夜下班歸前一天']) || '05:00', summaryAt: normHM_(m['今日出勤摘要時間']), noOT: names(m['不算加班人員'] === undefined ? '莊素女,吳建康' : m['不算加班人員']), quotaTo: names(m['訊息額度警示通知'] === undefined ? '周文國' : m['訊息額度警示通知']), otDigestAt: m['加班待審核彙總時間'] === undefined ? '18:30' : normHM_(m['加班待審核彙總時間']), summaryTo: names(m['今日出勤摘要通知']), statExclude: names(m['出勤統計排除']), restOtRemind: String(m['打卡時提醒申請加班'] || '是').trim() !== '否',
+    startTime: normHM_(m['上班時間']) || '08:00', ovn: normHM_(m['跨夜下班歸前一天']) || '05:00', summaryAt: normHM_(m['今日出勤摘要時間']), carryUntil: m['去年未休期限'] === undefined ? '2027/06/30' : normDate_(m['去年未休期限']), noOT: names(m['不算加班人員'] === undefined ? '莊素女,吳建康' : m['不算加班人員']), quotaTo: names(m['訊息額度警示通知'] === undefined ? '周文國' : m['訊息額度警示通知']), otDigestAt: m['加班待審核彙總時間'] === undefined ? '18:30' : normHM_(m['加班待審核彙總時間']), summaryTo: names(m['今日出勤摘要通知']), statExclude: names(m['出勤統計排除']), restOtRemind: String(m['打卡時提醒申請加班'] || '是').trim() !== '否',
     holidays: new Set(String(m['國定假日'] || '').split(/[,,\s]+/).map(normDate_).filter(Boolean)),
   };
 }
@@ -187,31 +188,67 @@ function sh_(name) {
 function empRows_() {
   const sh = sh_(SHEET.EMP);
   if (String(sh.getRange(1, E.al + 1).getValue()) === '') sh.getRange(1, E.al + 1, 1, 2).setValues([['特休剩餘(天)', '特休計算至']]).setFontWeight('bold').setBackground('#fde9d9');  // 舊表補欄位
+  if (String(sh.getRange(1, E.alCarry + 1).getValue()) === '') sh.getRange(1, E.alCarry + 1).setValue('去年未休(天)').setFontWeight('bold').setBackground('#fde9d9');
   return sh.getDataRange().getValues().slice(1).map((r, i) => ({
     row: i + 2, id: String(r[E.id]).trim(), name: String(r[E.name]).trim(), dept: String(r[E.dept]).trim(),
     lang: String(r[E.lang]).trim(), role: String(r[E.role]).trim(), rest: String(r[E.rest] || '六,日'),
     uid: String(r[E.uid]).trim(), state: String(r[E.state]).trim(),
     al: r[E.al] === '' || r[E.al] === undefined || r[E.al] === null || isNaN(Number(r[E.al])) ? null : Number(r[E.al]), alAsOf: normDate_(r[E.alAsOf]),
+    alCarry: r[E.alCarry] === '' || r[E.alCarry] === undefined || r[E.alCarry] === null || isNaN(Number(r[E.alCarry])) ? 0 : Number(r[E.alCarry]),
   })).filter((r) => r.id || r.name);
 }
 
 /* ---------- 特休剩餘 ----------
- * 員工表「特休剩餘(天)」= 到「特休計算至」那天為止的剩餘天數(發布薪資單時自動更新,也可手動改)。
- * 可用天數 = 剩餘 − 計算日之後已核准或待審核的特休(每 8 小時算 1 天,休假日不算)。 */
+ * 員工表:「特休剩餘(天)」= 今年的特休、「去年未休(天)」= 去年沒休完的天數,兩個都是到「特休計算至」那天為止的剩餘。
+ * 去年未休要在「設定 去年未休期限」(例如 2027/06/30)以前休完,過了期限就不能再請(由薪資系統折現)。
+ * 扣的順序:依請假日期,期限內的特休先扣去年未休,扣完或過了期限再扣今年的。每 8 小時算 1 天,休假日不算。 */
 function leaveDays_(emp, from, to, hours, after, cfg) {
-  let d = 0;
+  return leaveDayList_(emp, from, to, hours, after, cfg).reduce((a, x) => a + x.d, 0);
+}
+function leaveDayList_(emp, from, to, hours, after, cfg) {
+  const out = [];
   for (let t = new Date(from.replace(/\//g, '-') + 'T12:00:00+08:00'); ; t = new Date(t.getTime() + 86400000)) {
     const ds = Utilities.formatDate(t, TZ, 'yyyy/MM/dd'); if (ds > to) break;
-    if ((!after || ds > after) && !isRestDay_(emp, ds, cfg)) d += hours / 8;
+    if ((!after || ds > after) && !isRestDay_(emp, ds, cfg)) out.push({ ds, d: hours / 8 });
   }
-  return d;
+  return out;
+}
+// 依日期分配:回傳去年未休、今年各用了多少,以及可用剩餘
+function alAlloc_(emp, cfg, extra) {
+  const days = [];
+  reqRows_(SHEET.LV).filter((r) => r.empId === emp.id && r.leaveType === '特休' && (r.state === '核准' || r.state === '待審核' || r.state === '初審通過'))
+    .forEach((r) => days.push(...leaveDayList_(emp, r.from, r.to, r.hours, emp.alAsOf, cfg)));
+  if (extra) days.push(...extra);
+  days.sort((a, b) => a.ds.localeCompare(b.ds));
+  const dl = cfg.carryUntil;
+  let carry = emp.alCarry || 0, cur = emp.al || 0, usedCarry = 0, usedCur = 0;
+  days.forEach((x) => {
+    let need = x.d;
+    if (dl && x.ds <= dl && carry > 0) { const u = Math.min(carry, need); carry -= u; usedCarry += u; need -= u; }
+    cur -= need; usedCur += need;
+  });
+  const today = now_().slice(0, 10), expired = !dl || today > dl;
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const carryRemain = expired ? 0 : r2(carry);
+  return { carryRemain, curRemain: r2(cur), remain: r2(carryRemain + cur), usedCarry: r2(usedCarry), usedCur: r2(usedCur), minCur: cur };
 }
 function alInfo_(emp, cfg) {
-  if (emp.al === null) return null;
-  const used = reqRows_(SHEET.LV).filter((r) => r.empId === emp.id && r.leaveType === '特休' && (r.state === '核准' || r.state === '待審核' || r.state === '初審通過'))
-    .reduce((s, r) => s + leaveDays_(emp, r.from, r.to, r.hours, emp.alAsOf, cfg), 0);
-  return { base: emp.al, asOf: emp.alAsOf, used: Math.round(used * 100) / 100, remain: Math.round((emp.al - used) * 100) / 100 };
+  if (emp.al === null && !emp.alCarry) return null;
+  const a = alAlloc_(emp, cfg);
+  return { base: (emp.al || 0) + (emp.alCarry || 0), asOf: emp.alAsOf, used: r2_(a.usedCarry + a.usedCur), remain: a.remain,
+    carry: emp.alCarry ? a.carryRemain : null, cur: a.curRemain, carryUntil: cfg.carryUntil };
 }
+// 從「特休計算至」到某一天為止,已經用掉多少去年未休
+function usedCarryUpTo_(emp, cfg, upTo) {
+  const days = [];
+  reqRows_(SHEET.LV).filter((r) => r.empId === emp.id && r.leaveType === '特休' && (r.state === '核准' || r.state === '待審核' || r.state === '初審通過'))
+    .forEach((r) => days.push(...leaveDayList_(emp, r.from, r.to, r.hours, emp.alAsOf, cfg).filter((x) => x.ds <= upTo)));
+  days.sort((a, b) => a.ds.localeCompare(b.ds));
+  let carry = emp.alCarry || 0, used = 0;
+  days.forEach((x) => { if (cfg.carryUntil && x.ds <= cfg.carryUntil && carry > 0) { const u = Math.min(carry, x.d); carry -= u; used += u; } });
+  return used;
+}
+function r2_(n) { return Math.round(n * 100) / 100; }
 function me_(uid) { return empRows_().find((r) => r.uid === uid); }
 function approved_(uid) {
   const m = me_(uid);
@@ -318,8 +355,11 @@ function requestLeave_(uid, req, cfg) {
   return withLock_(() => {
     if (type === '特休') {  // 超過剩餘特休就擋下
       const al = alInfo_(emp, cfg);
-      const need = leaveDays_(emp, from, to, hours, '', cfg);
-      if (al && need > al.remain + 1e-9) return { ok: false, code: 'al_short', remain: al.remain, need };
+      if (al) {
+        const list = leaveDayList_(emp, from, to, hours, '', cfg), need = list.reduce((a, x) => a + x.d, 0);
+        const after = alAlloc_(emp, cfg, list);  // 連這次一起分配,今年的不夠(變負數)就擋下
+        if (after.minCur < -1e-9) return { ok: false, code: 'al_short', remain: al.remain, need };
+      }
     }
     const no = nextNo_(SHEET.LV, 'LV');
     sh_(SHEET.LV).appendRow([no, now_(), "'" + emp.id, emp.name, type, "'" + from, "'" + to, hours, reason, '待審核', '', '', '']);
@@ -425,7 +465,7 @@ function review_(uid, req, cfg) {
     }
     const who = f.state === '初審通過' && f.reviewer ? f.reviewer + '→' + m.name : m.name;
     f.sh.getRange(f.row, f.stateCol, 1, 4).setValues([[ok ? '核准' : '退回', who, now_(), note]]);
-    if (target && !(f.kind === 'ot' && ok && cfg.otDigestAt)) pushMsg_(cfg, target.uid, [resultCard_(f, ok ? '核准' : '退回', m.name, note, langCode_(target.lang))]);
+    if (target && f.kind !== 'ot') pushMsg_(cfg, target.uid, [resultCard_(f, ok ? '核准' : '退回', m.name, note, langCode_(target.lang))]);
     const pl = pendingList_(uid, cfg);
     return { ok: true, items: pl.items, watch: pl.watch };
   });
@@ -650,8 +690,22 @@ function uploadSlips(rows) {
     const esh = sh_(SHEET.EMP);
     let alUpd = 0;
     empRows_().forEach((e) => {
-      const r = data.find((x) => (x[2] === e.name) && /剩餘特休|特休剩餘/.test(String(x[5])) && x[8] !== '' && !isNaN(Number(x[8])));
-      if (r && (!e.alAsOf || e.alAsOf <= asOf)) { esh.getRange(e.row, E.al + 1, 1, 2).setValues([[Number(r[8]), "'" + asOf]]); alUpd++; }
+      if (e.alAsOf && e.alAsOf > asOf) return;  // 只用較新的月份覆蓋
+      const num = (re) => { const x = data.find((y) => y[2] === e.name && re.test(String(y[5])) && y[8] !== '' && !isNaN(Number(y[8]))); return x ? Number(x[8]) : null; };
+      // 薪資系統 V28:「剩餘特休天數」= 合計;1~6 月另有「其中 2026 未休完剩餘(6/30 前休完)」
+      const total = num(/^(?!.*(其中|未休完|折現)).*(剩餘特休|特休剩餘)/);
+      const carryRow = num(/其中.*未休完剩餘|未休完剩餘/);
+      let cur = null, carry = null;
+      if (total !== null) {
+        if (carryRow !== null) carry = carryRow;
+        else if (cfg.carryUntil && asOf > cfg.carryUntil) carry = 0;  // 過了期限:剩下的已由薪資系統折現
+        else carry = Math.max(0, r2_((e.alCarry || 0) - usedCarryUpTo_(e, cfg, asOf)));  // 薪資單沒列出來:自己推算
+        cur = r2_(total - carry);
+      }
+      if (cur === null && carry === null) return;
+      if (cur !== null) esh.getRange(e.row, E.al + 1).setValue(cur);
+      if (carry !== null) esh.getRange(e.row, E.alCarry + 1).setValue(carry);
+      esh.getRange(e.row, E.alAsOf + 1).setValue("'" + asOf); alUpd++;
     });
     // 通知有綁定 LINE 的員工(設定裡有填 Channel Access Token 才會發)
     const cfg = settings_(), [y, mo] = ym.split('-');
