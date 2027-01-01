@@ -237,16 +237,39 @@ function render() {
   if (flash) showMsg(flash.text, flash.kind);
 }
 
+// 特休延休同意書(有去年未休天數、管理者打開開關時才顯示;不會擋打卡)
+const CONSENT = {
+  zh: { t: '特休延休同意書', body: (c) => `本人 ${c.name}（編號 ${c.id}）2026 年未休完的特休共 <b>${c.days} 天</b>，同意延到 <b>${c.until}</b> 以前休完。\n請特休時，會先扣這部分的天數。\n到期還沒休完的天數，公司會在 2027 年 7 月的薪資，以「本薪 ÷ 22 × 未休天數」補發工資。`, yes: '同意', no: '不同意', hint: '請選擇一項，選了之後會記錄下來。' },
+  id: { t: 'Persetujuan Penundaan Cuti Tahunan', body: (c) => `Saya ${c.name} (No. ${c.id}) masih memiliki <b>${c.days} hari</b> cuti tahunan 2026 yang belum diambil, dan setuju untuk mengambilnya paling lambat <b>${c.until}</b>.\nSaat mengajukan cuti tahunan, hari-hari ini akan dipotong terlebih dahulu.\nJika sampai batas waktu masih ada sisa, perusahaan akan membayarnya bersama gaji bulan Juli 2027 dengan rumus "gaji pokok ÷ 22 × sisa hari".`, yes: 'Setuju', no: 'Tidak setuju', hint: 'Silakan pilih salah satu. Pilihan Anda akan dicatat.' },
+  vi: { t: 'Giấy đồng ý gia hạn phép năm', body: (c) => `Tôi là ${c.name} (Mã số ${c.id}), còn <b>${c.days} ngày</b> phép năm 2026 chưa nghỉ, đồng ý gia hạn và nghỉ hết trước ngày <b>${c.until}</b>.\nKhi xin nghỉ phép năm, sẽ trừ số ngày này trước.\nNếu đến hạn vẫn chưa nghỉ hết, công ty sẽ trả tiền cùng lương tháng 7/2027 theo công thức "lương cơ bản ÷ 22 × số ngày còn lại".`, yes: 'Đồng ý', no: 'Không đồng ý', hint: 'Vui lòng chọn một. Lựa chọn của bạn sẽ được ghi lại.' },
+};
+function consentHtml() {
+  const c = me && me.consent; if (!c || c.answered) return '';
+  const C = CONSENT[lang] || CONSENT.zh;
+  const txt = C.body({ name: esc(me.name), id: esc(me.id), days: c.days, until: esc(c.until) });
+  return `<div class="card" style="border:2px solid #e8762c"><h3>📄 ${C.t}</h3><div style="line-height:1.7">${txt.replace(/\n/g, '<br>')}</div>
+    <div class="small" style="margin-top:8px">${C.hint}</div>
+    <div style="display:flex;gap:10px;margin-top:10px"><button style="flex:1;padding:12px;font-size:17px;font-weight:bold;border:0;border-radius:10px;color:#fff;background:var(--ok)" id="csYes">${C.yes}</button><button style="flex:1;padding:12px;font-size:17px;font-weight:bold;border:0;border-radius:10px;color:#fff;background:#888" id="csNo">${C.no}</button></div><div id="csMsg"></div></div>`;
+}
+function bindConsent() {
+  const go = async (agree) => {
+    $('#csYes').disabled = $('#csNo').disabled = true;
+    const r = await api('consent', { agree }).catch((e) => ({ ok: false, message: e.message }));
+    if (r.ok) { me.consent = r.consent; render(); } else { $('#csYes').disabled = $('#csNo').disabled = false; $('#csMsg').innerHTML = `<div class="msg bad" style="display:block">${errText(r)}</div>`; }
+  };
+  if ($('#csYes')) { $('#csYes').onclick = () => go(true); $('#csNo').onclick = () => go(false); }
+}
 function renderPunch() {
   const L = t();
   const rec = (me.today || []).map((p) => `<div><span>${p.type === 'in' ? L.in : L.out}</span><b>${p.time}</b></div>`).join('') || `<div class="small">${L.none}</div>`;
-  $('#app').innerHTML = `${noticeHtml()}<div class="card">
+  $('#app').innerHTML = `${noticeHtml()}${consentHtml()}<div class="card">
       <p class="hello">${L.hello} <b>${esc(me.name)}</b></p>
       <div class="clock" id="clock"></div><div class="date" id="date"></div>
       <div class="big"><button class="in" id="bIn">${L.clockIn}</button><button class="out" id="bOut">${L.clockOut}</button></div>
       <div id="msg"></div></div>
     <div class="card"><h3>${L.todayRec}</h3><div class="rows">${rec}</div></div>${alHtml()}`;
   tick();
+  bindConsent();
   $('#bIn').onclick = () => doPunch('in');
   $('#bOut').onclick = () => doPunch('out');
 }
@@ -356,7 +379,7 @@ function renderMine() {
 // 重新讀取自己的申請狀態與今日打卡(審核後狀態會變)
 async function refreshMe() {
   const r = await api('status').catch(() => null);
-  if (r && r.ok && r.state === 'approved') { me.requests = r.requests; me.today = r.today; me.al = r.al; me.notices = r.notices; if (tab === 'mine') renderMine(); }
+  if (r && r.ok && r.state === 'approved') { me.requests = r.requests; me.today = r.today; me.al = r.al; me.notices = r.notices; me.consent = r.consent; if (tab === 'mine') renderMine(); }
 }
 async function loadPending() {
   const r = await api('pending').catch(() => null);
@@ -618,11 +641,16 @@ const demo = {
     { kind: 'leave', no: 'LV2612-004', applied: '2026/12/12 10:02:00', empId: '0009', name: 'NGUYEN', leaveType: '病假', from: '2026/12/15', to: '2026/12/16', hours: 8, reason: '感冒發燒', state: '待審核' },
   ],
 };
+if (new URLSearchParams(location.search).has('cs')) {  // 預覽同意書:?demo=1&cs=1
+  demo.me.consent = { days: 3, until: '2027/06/30', answered: '' };
+  demo.me.al = { base: 18, asOf: '2026/12/31', used: 0, remain: 18, carry: 3, cur: 15, carryUntil: '2027/06/30' };
+}
 let demoNo = 10;
 async function demoApi(action, d) {
   await new Promise((r) => setTimeout(r, 300));
   const now = new Date(), hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
   if (action === 'status') return demo.me;
+  if (action === 'consent') { demo.me.consent.answered = d.agree ? '同意' : '不同意'; return { ok: true, consent: demo.me.consent }; }
   if (action === 'punch') { const ty = d.type === 'auto' ? (demo.me.today.some((x) => x.type === 'in') ? 'out' : 'in') : d.type; demo.me.today.push({ type: ty, time: hm }); return { ok: true, type: ty, time: hm, dist: 35, today: demo.me.today }; }
   if (action === 'attendance' && !d.empId) return { ok: true, month: '2026/12', months: ['2026/12', '2026/11', '2026/10'], days: [
     { date: '2026/12/12', wd: '六', rest: true, in: '08:02', out: '', leave: [], ot: ['08:00~12:00'], missOut: false },
