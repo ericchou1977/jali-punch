@@ -620,6 +620,7 @@ async function start() {
     if (me.state === 'approved' && new URLSearchParams(location.search).get('tab') === 'salary') { tab = 'salary'; render(); loadSlip(); }  // 薪資單通知卡片的按鈕
     const qTab = new URLSearchParams(location.search).get('tab');  // 通知卡片的按鈕
     if (me.state === 'approved' && qTab === 'mine') { tab = 'mine'; render(); refreshMe(); }
+    if (me.state === 'approved' && ['punch', 'leave', 'att'].includes(qTab)) { tab = qTab; render(); }  // 圖文選單的按鈕
     if (me.state === 'approved' && qTab === 'ot') {  // 加班提醒卡片的按鈕:直接打開加班申請,日期帶入那一天
       tab = 'ot'; render(); const qd = new URLSearchParams(location.search).get('date'); if (qd && $('#otDate')) $('#otDate').value = qd.replace(/\//g, '-');
     }
