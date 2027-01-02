@@ -52,6 +52,7 @@ const DEFAULT_SETTINGS = [
   ['不算加班人員(姓名,逗號分隔)', '莊素女,吳建康'],
   ['去年未休期限(yyyy/MM/dd)', '2027/06/30'],
   ['特休延休同意書(開/關)', '關'],
+  ['主管選單人員(姓名,逗號分隔)', '莊素女,周文國'],
   ['今日出勤摘要通知(姓名,逗號分隔)', '莊素女,周文國'],
   ['打卡時提醒申請加班(是/否)', '是'],
   ['出勤統計排除(姓名,逗號分隔;不列入摘要、缺卡清單、忘打卡提醒、員工出勤)', '周文國'],
@@ -71,6 +72,7 @@ function onOpen() {
     .addItem('關閉忘打卡提醒', 'removeReminders')
     .addItem('立即發送今日出勤摘要(測試)', 'sendSummaryNow')
     .addItem('立即發送待審核彙總(加班、補卡)(測試)', 'sendOtDigestNow')
+    .addItem('建立/更新 LINE 圖文選單', 'setupRichMenus')
     .addToUi();
 }
 
@@ -116,7 +118,7 @@ function settings_() {
     otApprovers: names(m['加班審核人']), leaveApprovers: names(m['請假審核人']), leaveFirst: names(m['請假初審人']), otViewers: names(m['加班檢視人']),
     fixApprovers: names(m['補卡審核人']), remindFrom: normDate_(m['忘打卡提醒開始日']) || '2026/12/27',
     remindIn: normHM_(m['上班未打卡提醒時間']), remindOut: normHM_(m['下班未打卡提醒時間']), digestAt: normHM_(m['每日缺卡清單時間']), digestTo: names(m['缺卡清單通知']),
-    startTime: normHM_(m['上班時間']) || '08:00', ovn: normHM_(m['跨夜下班歸前一天']) || '05:00', summaryAt: normHM_(m['今日出勤摘要時間']), consentOn: String(m['特休延休同意書'] || '關').trim() === '開', carryUntil: m['去年未休期限'] === undefined ? '2027/06/30' : normDate_(m['去年未休期限']), noOT: names(m['不算加班人員'] === undefined ? '莊素女,吳建康' : m['不算加班人員']), quotaTo: names(m['訊息額度警示通知'] === undefined ? '周文國' : m['訊息額度警示通知']), otDigestAt: m['加班待審核彙總時間'] === undefined ? '20:00' : normHM_(m['加班待審核彙總時間']), summaryTo: names(m['今日出勤摘要通知']), statExclude: names(m['出勤統計排除']), restOtRemind: String(m['打卡時提醒申請加班'] || '是').trim() !== '否',
+    startTime: normHM_(m['上班時間']) || '08:00', ovn: normHM_(m['跨夜下班歸前一天']) || '05:00', summaryAt: normHM_(m['今日出勤摘要時間']), menuSup: names(m['主管選單人員'] === undefined ? '莊素女,周文國' : m['主管選單人員']), consentOn: String(m['特休延休同意書'] || '關').trim() === '開', carryUntil: m['去年未休期限'] === undefined ? '2027/06/30' : normDate_(m['去年未休期限']), noOT: names(m['不算加班人員'] === undefined ? '莊素女,吳建康' : m['不算加班人員']), quotaTo: names(m['訊息額度警示通知'] === undefined ? '周文國' : m['訊息額度警示通知']), otDigestAt: m['加班待審核彙總時間'] === undefined ? '20:00' : normHM_(m['加班待審核彙總時間']), summaryTo: names(m['今日出勤摘要通知']), statExclude: names(m['出勤統計排除']), restOtRemind: String(m['打卡時提醒申請加班'] || '是').trim() !== '否',
     holidays: new Set(String(m['國定假日'] || '').split(/[,,\s]+/).map(normDate_).filter(Boolean)),
   };
 }
@@ -281,6 +283,64 @@ function consent_(uid, req) {
     esh.getRange(emp.row, 13).setValue(`${ans} ${t.slice(0, 10)}`);
     return { ok: true, consent: consentInfo_(me_(uid), cfg) };
   });
+}
+/* ---------- LINE 圖文選單(下方選單) ----------
+ * 按試算表選單「建立/更新 LINE 圖文選單」:
+ *   一般員工:8 格選單(預設給所有人)
+ *   「設定 主管選單人員」:上方有「我要打卡|管理員」兩個分頁,可以切換
+ * 圖片在 GitHub 的 richmenu/ 資料夾。不會用到訊息額度。新的主管綁定 LINE 後,再按一次就好。 */
+const RM_IMG = 'https://raw.githubusercontent.com/ericchou1977/jali-punch/main/richmenu/';
+function setupRichMenus() {
+  const cfg = settings_(), ui = SpreadsheetApp.getUi();
+  if (!cfg.token) return ui.alert('設定裡沒有 LINE 訊息 Token。');
+  const H = { Authorization: 'Bearer ' + cfg.token };
+  const call = (method, url, body, ctype) => {
+    const o = { method, muteHttpExceptions: true, headers: H };
+    if (body !== undefined) { o.contentType = ctype || 'application/json'; o.payload = ctype ? body : JSON.stringify(body); }
+    const r = UrlFetchApp.fetch(url, o), code = r.getResponseCode(), txt = r.getContentText();
+    if (code !== 200 && code !== 202) throw new Error(`${method} ${url.replace(/^https:\/\/api(-data)?\.line\.me/, '')} → ${code} ${txt.slice(0, 200)}`);
+    return txt ? JSON.parse(txt) : {};
+  };
+  const uri = (tab) => ({ type: 'uri', uri: LIFF_URL + '?tab=' + tab });
+  const TOP = 230, W = 2500, HH = 1686;
+  const grid = (cols, rows, acts) => acts.map((a, i) => {
+    const w = W / cols, h = (HH - TOP) / rows, c = i % cols, r = Math.floor(i / cols);
+    return { bounds: { x: Math.round(c * w), y: Math.round(TOP + r * h), width: Math.round(w), height: Math.round(h) }, action: a };
+  });
+  const EMP = ['punch', 'att', 'leave', 'ot', 'att', 'mine', 'salary', 'leave'].map(uri);
+  const tabs = [
+    { bounds: { x: 0, y: 0, width: 1250, height: TOP }, action: { type: 'richmenuswitch', richMenuAliasId: 'jali-punch', data: 'tab=punch' } },
+    { bounds: { x: 1250, y: 0, width: 1250, height: TOP }, action: { type: 'richmenuswitch', richMenuAliasId: 'jali-admin', data: 'tab=admin' } }];
+  const defs = {
+    emp: { img: 'menu_employee.png', areas: grid(4, 2, EMP) },
+    supPunch: { img: 'menu_sup_punch.png', areas: tabs.concat(grid(4, 2, EMP)) },
+    supAdmin: { img: 'menu_sup_admin.png', areas: tabs.concat(grid(2, 2, ['review', 'team', 'punch', 'leave'].map(uri))) },
+  };
+  try {
+    // 先刪掉之前用這個按鈕建的分頁代號和選單
+    ['jali-punch', 'jali-admin'].forEach((alias) => { try { call('delete', 'https://api.line.me/v2/bot/richmenu/alias/' + alias); } catch (e) { /* 第一次建立時還沒有 */ } });
+    (call('get', 'https://api.line.me/v2/bot/richmenu/list').richmenus || []).filter((m) => /^jali-/.test(m.name))
+      .forEach((m) => call('delete', 'https://api.line.me/v2/bot/richmenu/' + m.richMenuId));
+    const ids = {};
+    Object.keys(defs).forEach((k) => {
+      const d = defs[k];
+      ids[k] = call('post', 'https://api.line.me/v2/bot/richmenu', { size: { width: W, height: HH }, selected: true, name: 'jali-' + k, chatBarText: '打卡選單 Menu', areas: d.areas }).richMenuId;
+      const img = UrlFetchApp.fetch(RM_IMG + d.img).getBlob();
+      call('post', `https://api-data.line.me/v2/bot/richmenu/${ids[k]}/content`, img.getBytes(), 'image/png');
+    });
+    [['jali-punch', ids.supPunch], ['jali-admin', ids.supAdmin]].forEach(([alias, id]) => {
+      call('post', 'https://api.line.me/v2/bot/richmenu/alias', { richMenuAliasId: alias, richMenuId: id });
+    });
+    call('post', `https://api.line.me/v2/bot/user/all/richmenu/${ids.emp}`);
+    const sups = empRows_().filter((e) => e.uid && e.state === '核准' && cfg.menuSup.includes(e.name));
+    if (sups.length) call('post', 'https://api.line.me/v2/bot/richmenu/bulk/link', { richMenuId: ids.supPunch, userIds: sups.map((e) => e.uid) });
+    const miss = cfg.menuSup.filter((n) => !sups.some((e) => e.name === n));
+    ui.alert(`圖文選單建立完成。\n\n一般員工:8 格選單\n主管選單:${sups.map((e) => e.name).join('、') || '(沒有)'}` +
+      (miss.length ? `\n\n還沒綁定 LINE 的主管:${miss.join('、')}(綁定後再按一次)` : '') +
+      '\n\n請到 LINE 官方帳號後台把原本的圖文選單關掉。手機上要把聊天室關掉再打開才會看到。');
+  } catch (e) {
+    ui.alert('建立失敗:' + e.message);
+  }
 }
 function r2_(n) { return Math.round(n * 100) / 100; }
 function me_(uid) { return empRows_().find((r) => r.uid === uid); }
