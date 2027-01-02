@@ -17,6 +17,9 @@
   nav::-webkit-scrollbar { display: none; }
   nav button { flex: 1 0 auto; border: 0; background: none; padding: 11px 10px; font-size: 14px; color: #777; border-bottom: 3px solid transparent; white-space: nowrap; }
   nav button.on { color: var(--main); border-bottom-color: var(--main); font-weight: bold; }
+  /* 主管頁面(主管審核、員工出勤)用深藍色,跟員工頁面的橘色區分 */
+  body.sup { --main: #1f4e8c; --bg: #f1f5fb; --line: #d9e2ef; }
+  nav button[data-k="review"], nav button[data-k="team"] { color: #1f4e8c; }
   nav .badge { background: var(--bad); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 11px; margin-left: 3px; }
   main { padding: 16px; max-width: 520px; margin: 0 auto; }
   .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
@@ -210,6 +213,7 @@ function renderNav() {
 }
 
 function render() {
+  document.body.classList.toggle('sup', tab === 'review' || tab === 'team');
   renderNav();
   const L = t(), app = $('#app');
   if (!me) { app.innerHTML = '<div class="center">…</div>'; return; }
